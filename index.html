@@ -24,6 +24,19 @@
           <div class="board-frame">
             <canvas id="board-surface" class="board-surface" width="1024" height="1024" aria-hidden="true"></canvas>
             <div id="board" class="cg-wrap board" data-board="brown"></div>
+            <svg id="resistance-layer" class="resistance-layer" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <pattern id="resistance-inverse-pattern" patternUnits="userSpaceOnUse" width="2" height="2">
+                  <rect class="resistance-inverse-for-light" width="2" height="2" />
+                  <rect class="resistance-inverse-for-dark" x="1" y="0" width="1" height="1" />
+                  <rect class="resistance-inverse-for-dark" x="0" y="1" width="1" height="1" />
+                </pattern>
+                <mask id="resistance-digit-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="8" height="8" style="mask-type: alpha">
+                  <g id="resistance-digits"></g>
+                </mask>
+              </defs>
+              <rect width="8" height="8" fill="url(#resistance-inverse-pattern)" mask="url(#resistance-digit-mask)" />
+            </svg>
           </div>
         </div>
       </section>

@@ -7,12 +7,18 @@
  * comes from lichess-org/lila under AGPLv3+; see THIRD_PARTY_NOTICES.md.
  */
 
+.board-frame {
+  /* Base tones used by the inverse checkerboard behind the digit mask. */
+  --square-light: #f0d9b5;
+  --square-dark: #b58863;
+  --resistance-on-light: var(--square-dark);
+  --resistance-on-dark: var(--square-light);
+}
+
 .cg-wrap[data-board='brown'] {
   --board-art: url('/assets/boards/brown.png');
   --coord-on-dark: #f0d9b5;
   --coord-on-light: #946f51;
-  --resistance-chip: #2b1e17;
-  --resistance-figure: #fff0d2;
 }
 
 .cg-wrap cg-board {
@@ -137,32 +143,32 @@
 }
 
 /*
- * Resistance is a property of the piece, not a board annotation, so its badge
- * belongs to the same animated <piece> node. It sits in the lower-right corner
- * of the occupied square, just beside the line infantry's base. A flat dark
- * walnut chip carries warm ivory numerals instead of putting saturated ink
- * directly on the pale board. Still no outline, shadow, gradient or gloss.
+ * Resistance digits are a moving mask over one stationary inverse checkerboard.
+ * A light square shows the dark-square tone and a dark square shows the
+ * light-square tone, so the glyph changes naturally as its mask crosses a grid
+ * line. The mask sits above the board's pieces (including the drag ghost); its
+ * text nodes are positioned by src/resistance-overlay.ts. No outline, shadow,
+ * gradient or badge: only the two board tones swapped.
  */
-.cg-wrap piece.is-line-infantry::after,
-.cg-wrap piece.ghost.pawn::after {
-  content: attr(data-resistance);
+.resistance-layer {
   position: absolute;
-  right: 4.5%;
-  bottom: 1.5%;
+  inset: 0;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  min-width: 1.6em;
-  padding: 0.14em 0.27em 0.17em;
-  border-radius: 999px;
-  background: var(--resistance-chip);
-  color: var(--resistance-figure);
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.resistance-inverse-for-light {
+  fill: var(--resistance-on-light);
+}
+.resistance-inverse-for-dark {
+  fill: var(--resistance-on-dark);
+}
+.resistance-digit {
+  fill: #fff;
   font-family: var(--font-ui);
-  font-size: clamp(9.5px, 1.65vmin, 13px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  pointer-events: none;
-  user-select: none;
+  letter-spacing: -0.03em;
 }

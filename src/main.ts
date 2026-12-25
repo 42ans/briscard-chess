@@ -14,6 +14,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Key } from '@lichess-org/chessground/types';
 import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
 import { BoardSurface } from './board-surface';
+import { ResistanceOverlay } from './resistance-overlay';
 import {
   applyMove,
   createInitialPosition,
@@ -33,10 +34,20 @@ function requireElement<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
+function requireSvgElement(id: string): SVGSVGElement {
+  const element = document.getElementById(id);
+  if (!(element instanceof SVGSVGElement)) throw new Error(`Missing SVG element: #${id}`);
+  return element;
+}
+
 const boardEl = requireElement<HTMLDivElement>('board');
 const boardSurfaceEl = requireElement<HTMLCanvasElement>('board-surface');
+const resistanceLayerEl = requireSvgElement('resistance-layer');
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 let motionEnabled = !reducedMotionQuery.matches;
+let resistanceOverlay: ResistanceOverlay;
+let resistanceDeadline = 0;
+let resistanceFrame = 0;
 
 new BoardSurface(boardSurfaceEl);
 
@@ -85,9 +96,10 @@ function pieceSide(pieceEl: HTMLElement): Side | undefined {
  *
  * - Chessground only knows standard roles, so each infantry is exposed as a
  *   pawn. `is-line-infantry` makes CSS paint the licensed wI/bI SVG instead.
- * - The resistance is written to `data-resistance`; CSS renders it as the
- *   orange-yellow number via `::after`, so it travels with click moves, the
- *   slide animation, the drag ghost and the captured piece's exit fade.
+ * - The resistance is written to `data-resistance`; ResistanceOverlay mirrors
+ *   every live piece's glyphs into a moving mask above the inverse-checkerboard
+ *   layer, so click moves, dragging, the drag ghost and capture fades all show
+ *   the same number as the real Chessground piece.
  *
  * A captured real node keeps its last data value until Chessground removes it.
  * The ghost is a separate node whose classes Chessground resets at drag start;
@@ -110,6 +122,20 @@ function syncPiecePresentation(): void {
     if (pieceEl.classList.contains('pawn')) pieceEl.classList.add('is-line-infantry');
     pieceEl.dataset.resistance = String(piece.resistance);
   }
+  resistanceOverlay.sync();
+}
+
+function runResistanceFrame(now: number): void {
+  resistanceFrame = 0;
+  resistanceOverlay.sync();
+  if (now < resistanceDeadline) {
+    resistanceFrame = requestAnimationFrame(runResistanceFrame);
+  }
+}
+
+function keepResistanceInSync(duration = MOVE_DURATION_MS + 180): void {
+  resistanceDeadline = Math.max(resistanceDeadline, performance.now() + duration);
+  if (!resistanceFrame) resistanceFrame = requestAnimationFrame(runResistanceFrame);
 }
 
 function updateBoardLabel(): void {
@@ -137,6 +163,12 @@ function fitBoardToSquareGrid(): void {
   if (!(size > 0)) return;
   frame.style.width = `${size}px`;
   frame.style.height = `${size}px`;
+  if (resistanceOverlay) {
+    resistanceOverlay.sync();
+    // Chessground redraws piece transforms from its own ResizeObserver after
+    // this frame-size change, so keep mirroring for a moment after the last fit.
+    keepResistanceInSync(250);
+  }
 }
 
 fitBoardToSquareGrid();
@@ -162,6 +194,8 @@ const ground: Api = Chessground(boardEl, {
     events: { after: onUserMove },
   },
 });
+
+resistanceOverlay = new ResistanceOverlay(boardEl, resistanceLayerEl);
 
 // The initial render is intentionally snapped (no setup animation), but the
 // animation state must be re-enabled before the first user move. Otherwise
@@ -213,8 +247,19 @@ boardEl.addEventListener('pointerleave', clearPointerHover);
 boardEl.addEventListener('pointercancel', clearPointerHover);
 // Registered after Chessground's own start handler: the ghost now carries the
 // new color/role classes and can receive its line-infantry marker and number.
-boardEl.addEventListener('mousedown', syncPiecePresentation);
-boardEl.addEventListener('touchstart', syncPiecePresentation, { passive: true });
+// Starting the mask loop here also puts its first animation frame after
+// Chessground's own drag or move frame, keeping glyphs locked to the piece.
+function onPiecePointerStart(): void {
+  syncPiecePresentation();
+  keepResistanceInSync();
+}
+boardEl.addEventListener('mousedown', onPiecePointerStart);
+boardEl.addEventListener('touchstart', onPiecePointerStart, { passive: true });
+document.addEventListener('pointermove', (event) => {
+  if (event.buttons) keepResistanceInSync();
+}, { passive: true });
+document.addEventListener('pointerup', () => keepResistanceInSync(), { passive: true });
+document.addEventListener('pointercancel', () => keepResistanceInSync(), { passive: true });
 window.addEventListener('blur', clearPointerHover);
 window.addEventListener('scroll', clearPointerHover, { capture: true, passive: true });
 
@@ -227,6 +272,7 @@ function syncGround(immediate = false): void {
   }
   ground.redrawAll();
   syncPiecePresentation();
+  keepResistanceInSync();
   updateBoardLabel();
 }
 
