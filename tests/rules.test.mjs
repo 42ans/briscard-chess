@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  INITIAL_RESISTANCE,
   applyMove,
   createInitialPosition,
   legalDestinations,
@@ -12,16 +13,22 @@ import {
 
 /** Build an immutable test position with the same shape as createInitialPosition. */
 function positionWith(pieces, turn = 'w', winner = null) {
-  return { pieces, turn, lastMove: null, winner };
+  return {
+    pieces: pieces.map((piece) => ({ resistance: INITIAL_RESISTANCE, ...piece })),
+    turn,
+    lastMove: null,
+    winner,
+  };
 }
 
 describe('initial Briscard position', () => {
   test('is white at e2 against black at e7, with White to move', () => {
     const position = createInitialPosition();
     assert.deepEqual(position.pieces, [
-      { side: 'w', square: 'e2' },
-      { side: 'b', square: 'e7' },
+      { side: 'w', square: 'e2', resistance: INITIAL_RESISTANCE },
+      { side: 'b', square: 'e7', resistance: INITIAL_RESISTANCE },
     ]);
+    assert.equal(INITIAL_RESISTANCE, 20);
     assert.equal(position.turn, 'w');
     assert.equal(position.lastMove, null);
     assert.equal(position.winner, null);
@@ -47,8 +54,8 @@ describe('initial Briscard position', () => {
     const next = applyMove(createInitialPosition(), 'e2', 'e4');
     assert.ok(next);
     assert.deepEqual(next.pieces, [
-      { side: 'b', square: 'e7' },
-      { side: 'w', square: 'e4' },
+      { side: 'b', square: 'e7', resistance: 20 },
+      { side: 'w', square: 'e4', resistance: 20 },
     ]);
     assert.equal(next.turn, 'b');
     assert.deepEqual(next.lastMove, ['e2', 'e4']);
@@ -114,7 +121,7 @@ describe('capture rule: one square in any of eight directions', () => {
 
       const next = applyMove(position, 'd4', target);
       assert.ok(next, `${target} should be a legal capture`);
-      assert.deepEqual(next.pieces, [{ side: 'w', square: target }]);
+      assert.deepEqual(next.pieces, [{ side: 'w', square: target, resistance: 20 }]);
       assert.equal(next.turn, 'b');
       assert.deepEqual(next.lastMove, ['d4', target]);
       assert.equal(next.winner, 'w');
@@ -164,12 +171,35 @@ describe('capture rule: one square in any of eight directions', () => {
       'd4',
     );
     assert.ok(capture);
-    assert.deepEqual(capture.pieces, [{ side: 'b', square: 'd4' }]);
+    assert.deepEqual(capture.pieces, [{ side: 'b', square: 'd4', resistance: 20 }]);
     assert.equal(capture.winner, 'b');
   });
 });
 
 describe('finished games and rejected intents', () => {
+  test('resistance is a per-piece attribute preserved by quiet moves and captures', () => {
+    const white20 = positionWith([
+      { side: 'w', square: 'd4', resistance: 20 },
+      { side: 'b', square: 'e5', resistance: 31 },
+    ]);
+
+    const quiet = applyMove(white20, 'd4', 'd5');
+    assert.ok(quiet);
+    assert.deepEqual(
+      quiet.pieces.find((piece) => piece.side === 'w'),
+      { side: 'w', square: 'd5', resistance: 20 },
+    );
+    assert.deepEqual(
+      quiet.pieces.find((piece) => piece.side === 'b'),
+      { side: 'b', square: 'e5', resistance: 31 },
+    );
+
+    const capture = applyMove(white20, 'd4', 'e5');
+    assert.ok(capture);
+    assert.deepEqual(capture.pieces, [{ side: 'w', square: 'e5', resistance: 20 }]);
+    assert.notEqual(white20.pieces[0], quiet.pieces.find((piece) => piece.side === 'w'));
+  });
+
   test('capturing the last enemy ends the demo, clears destination hints and rejects further moves', () => {
     const position = positionWith([
       { side: 'w', square: 'd4' },

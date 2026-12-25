@@ -133,3 +133,31 @@
 .cg-wrap piece.ghost.pawn.black::before {
   background-image: url('/assets/pieces/line-infantry/bI.svg');
 }
+
+/*
+ * Resistance is a property of the piece, not a board annotation, so its badge
+ * belongs to the same animated <piece> node. It sits in the lower-right corner
+ * of the occupied square, just beside the line infantry's base. The dark thin
+ * outline keeps the orange-yellow digit legible on both light and dark squares
+ * without adding a bulky label plate to the board.
+ */
+.cg-wrap piece.is-line-infantry::after,
+.cg-wrap piece.ghost.pawn::after {
+  content: attr(data-resistance);
+  position: absolute;
+  right: 4.5%;
+  bottom: 1.5%;
+  z-index: 2;
+  color: #ffb81f;
+  font-family: var(--font-ui);
+  font-size: clamp(9.5px, 1.65vmin, 13px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  -webkit-text-stroke: 0.65px rgb(46 26 8 / 0.92);
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+  user-select: none;
+}

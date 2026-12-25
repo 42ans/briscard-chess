@@ -18,6 +18,7 @@ import {
   applyMove,
   createInitialPosition,
   legalDestinations,
+  pieceAt,
   toFen,
   type Position,
   type Side,
@@ -71,25 +72,55 @@ function boardConfig(immediate = false) {
   };
 }
 
+type ChessgroundPiece = HTMLElement & { cgKey?: Key };
+
+function pieceSide(pieceEl: HTMLElement): Side | undefined {
+  if (pieceEl.classList.contains('white')) return 'w';
+  if (pieceEl.classList.contains('black')) return 'b';
+  return undefined;
+}
+
 /**
- * Mark every pawn node as line infantry. Chessground only knows standard
- * roles, so the rules expose each infantry as a pawn and CSS paints the
- * licensed wI/bI SVG on the real animated node. Marking pawn nodes (rather
- * than only currently occupied squares) also covers the captured piece while
- * Chessground fades it out.
+ * Attach the view-only piece decorations to Chessground's animated nodes.
+ *
+ * - Chessground only knows standard roles, so each infantry is exposed as a
+ *   pawn. `is-line-infantry` makes CSS paint the licensed wI/bI SVG instead.
+ * - The resistance is written to `data-resistance`; CSS renders it as the
+ *   orange-yellow number via `::after`, so it travels with click moves, the
+ *   slide animation, the drag ghost and the captured piece's exit fade.
+ *
+ * A captured real node keeps its last data value until Chessground removes it.
+ * The ghost is a separate node whose classes Chessground resets at drag start;
+ * our mousedown/touchstart listeners run just after Chessground's own drag
+ * handler so the ghost receives the same class and data for that drag.
  */
-function markLineInfantryPieces(): void {
-  for (const pieceEl of boardEl.querySelectorAll<HTMLElement>('piece.pawn')) {
-    pieceEl.classList.add('is-line-infantry');
+function syncPiecePresentation(): void {
+  for (const pieceEl of boardEl.querySelectorAll<ChessgroundPiece>('piece')) {
+    const side = pieceSide(pieceEl);
+    if (!side) continue;
+
+    const isGhost = pieceEl.classList.contains('ghost');
+    const piece = isGhost
+      ? position.pieces.find((item) => item.side === side)
+      : pieceEl.cgKey
+        ? pieceAt(position, pieceEl.cgKey)
+        : undefined;
+    if (!piece || piece.side !== side) continue;
+
+    if (pieceEl.classList.contains('pawn')) pieceEl.classList.add('is-line-infantry');
+    pieceEl.dataset.resistance = String(piece.resistance);
   }
 }
 
 function updateBoardLabel(): void {
   const rules = '可点击或拖动己方线列步兵：沿横线或竖线移动到空格，或吃掉相邻八格内的敌子。';
+  const pieces = position.pieces
+    .map((piece) => `${SIDE_NAMES[piece.side]}线列步兵位于 ${piece.square}，抗性 ${piece.resistance}`)
+    .join('；');
   const status = position.winner
     ? `${SIDE_NAMES[position.winner]}吃掉对方最后一枚线列步兵，对局结束。`
     : `轮到${SIDE_NAMES[position.turn]}。`;
-  boardEl.setAttribute('aria-label', `棋盘。${status}${position.winner ? '' : rules}`);
+  boardEl.setAttribute('aria-label', `棋盘。${pieces}。${status}${position.winner ? '' : rules}`);
 }
 
 /**
@@ -132,8 +163,14 @@ const ground: Api = Chessground(boardEl, {
   },
 });
 
+// The initial render is intentionally snapped (no setup animation), but the
+// animation state must be re-enabled before the first user move. Otherwise
+// Chessground keeps the initial `enabled: false` for White's first move and
+// only starts sliding on later turns.
+ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
+
 boardEl.setAttribute('role', 'group');
-markLineInfantryPieces();
+syncPiecePresentation();
 updateBoardLabel();
 
 type KeyedSquare = HTMLElement & { cgKey?: Key };
@@ -174,6 +211,10 @@ function updatePointerHover(event: PointerEvent): void {
 boardEl.addEventListener('pointermove', updatePointerHover);
 boardEl.addEventListener('pointerleave', clearPointerHover);
 boardEl.addEventListener('pointercancel', clearPointerHover);
+// Registered after Chessground's own start handler: the ghost now carries the
+// new color/role classes and can receive its line-infantry marker and number.
+boardEl.addEventListener('mousedown', syncPiecePresentation);
+boardEl.addEventListener('touchstart', syncPiecePresentation, { passive: true });
 window.addEventListener('blur', clearPointerHover);
 window.addEventListener('scroll', clearPointerHover, { capture: true, passive: true });
 
@@ -185,7 +226,7 @@ function syncGround(immediate = false): void {
     ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
   }
   ground.redrawAll();
-  markLineInfantryPieces();
+  syncPiecePresentation();
   updateBoardLabel();
 }
 

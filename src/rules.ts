@@ -8,6 +8,8 @@ export type Square = Key;
 export interface LineInfantry {
   readonly side: Side;
   readonly square: Square;
+  /** Orange number shown at the square's lower-right; no combat rule uses it yet. */
+  readonly resistance: number;
 }
 
 export interface Position {
@@ -52,12 +54,13 @@ const CAPTURE_STEPS: readonly (readonly [number, number])[] = [
 
 export const INITIAL_WHITE_SQUARE: Square = 'e2';
 export const INITIAL_BLACK_SQUARE: Square = 'e7';
+export const INITIAL_RESISTANCE = 20;
 
 export function createInitialPosition(): Position {
   return {
     pieces: [
-      { side: 'w', square: INITIAL_WHITE_SQUARE },
-      { side: 'b', square: INITIAL_BLACK_SQUARE },
+      { side: 'w', square: INITIAL_WHITE_SQUARE, resistance: INITIAL_RESISTANCE },
+      { side: 'b', square: INITIAL_BLACK_SQUARE, resistance: INITIAL_RESISTANCE },
     ],
     turn: 'w',
     lastMove: null,
@@ -146,7 +149,7 @@ export function applyMove(position: Position, from: Square, to: Square): Positio
 
   const pieces = position.pieces
     .filter((piece) => piece.square !== from && piece.square !== to);
-  pieces.push({ side: mover.side, square: to });
+  pieces.push({ side: mover.side, square: to, resistance: mover.resistance });
 
   const nextSide = otherSide(mover.side);
   const opponentRemains = pieces.some((piece) => piece.side === nextSide);
