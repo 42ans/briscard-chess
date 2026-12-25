@@ -11,6 +11,8 @@
   --board-art: url('/assets/boards/brown.png');
   --coord-on-dark: #f0d9b5;
   --coord-on-light: #946f51;
+  --resistance-on-light: #b86e00;
+  --resistance-on-dark: #f7ce68;
 }
 
 .cg-wrap cg-board {
@@ -139,6 +141,8 @@
  * belongs to the same animated <piece> node. It sits in the lower-right corner
  * of the occupied square, just beside the line infantry's base. It is a flat
  * single-colour orange-yellow digit: no outline, shadow, gradient or plate.
+ * Its tone follows the square underneath: deeper amber on pale squares avoids
+ * glare, while soft warm gold stays readable on the dark brown squares.
  */
 .cg-wrap piece.is-line-infantry::after,
 .cg-wrap piece.ghost.pawn::after {
@@ -147,7 +151,7 @@
   right: 4.5%;
   bottom: 1.5%;
   z-index: 2;
-  color: #ffb81f;
+  color: var(--resistance-on-light);
   font-family: var(--font-ui);
   font-size: clamp(9.5px, 1.65vmin, 13px);
   font-weight: 800;
@@ -156,4 +160,9 @@
   letter-spacing: -0.04em;
   pointer-events: none;
   user-select: none;
+}
+
+.cg-wrap piece.is-line-infantry[data-square-tone='dark']::after,
+.cg-wrap piece.ghost.pawn[data-square-tone='dark']::after {
+  color: var(--resistance-on-dark);
 }
