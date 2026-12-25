@@ -11,8 +11,8 @@
   --board-art: url('/assets/boards/brown.png');
   --coord-on-dark: #f0d9b5;
   --coord-on-light: #946f51;
-  /* IBM Carbon Blue 90: deep navy ink, readable on both brown square tones. */
-  --resistance-ink: #001d6c;
+  --resistance-chip: #2b1e17;
+  --resistance-figure: #fff0d2;
 }
 
 .cg-wrap cg-board {
@@ -139,9 +139,9 @@
 /*
  * Resistance is a property of the piece, not a board annotation, so its badge
  * belongs to the same animated <piece> node. It sits in the lower-right corner
- * of the occupied square, just beside the line infantry's base. Warm board
- * tones stay dominant: the number is flat, single-colour navy ink with no
- * outline, shadow, gradient or plate.
+ * of the occupied square, just beside the line infantry's base. A flat dark
+ * walnut chip carries warm ivory numerals instead of putting saturated ink
+ * directly on the pale board. Still no outline, shadow, gradient or gloss.
  */
 .cg-wrap piece.is-line-infantry::after,
 .cg-wrap piece.ghost.pawn::after {
@@ -150,10 +150,16 @@
   right: 4.5%;
   bottom: 1.5%;
   z-index: 2;
-  color: var(--resistance-ink);
+  display: grid;
+  place-items: center;
+  min-width: 1.6em;
+  padding: 0.14em 0.27em 0.17em;
+  border-radius: 999px;
+  background: var(--resistance-chip);
+  color: var(--resistance-figure);
   font-family: var(--font-ui);
   font-size: clamp(9.5px, 1.65vmin, 13px);
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.04em;
