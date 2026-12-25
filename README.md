@@ -47,7 +47,7 @@ npm run preview # 以 http://127.0.0.1:4183/ 预览构建产物
 - Vite 8 + TypeScript，棋盘交互使用固定版本的 `@lichess-org/chessground` 10.5.0（GPL-3.0-or-later）。
 - 棋盘采用 42ans chess 的棕色纹理、内嵌坐标、绿色选中/上一步/落点样式；拖拽、点击与 250 ms 滑动动画由 Chessground 处理，并遵循 `prefers-reduced-motion`。
 - Chessground 只认识六种标准棋子，因此规则层把线列步兵投影为标准兵 `P` / `p`，视图在真实动画节点上标记 `is-line-infantry`，再由 CSS 换成黑白线列步兵矢量贴图。原画板为 45×51，兵主体保持原尺寸，帽子和火枪按原比例向上伸出格子且不被裁切。
-- 抗性保存在 `LineInfantry.resistance` 中，普通移动与吃子都会把走子方的抗性带到新格。视图把该值写到棋子的 `data-resistance`，由 `::after` 伪元素在格子右下角绘制；数字颜色为 `#ffb81f`，配细深色描边以适应明暗两种格色及棋子底色。
+- 抗性保存在 `LineInfantry.resistance` 中，普通移动与吃子都会把走子方的抗性带到新格。视图把该值写到棋子的 `data-resistance`，由 `::after` 伪元素在格子右下角绘制；数字为纯色 `#ffb81f` 的扁平橙黄色字形，无描边、无阴影、无底板。
 - 画布、棋盘、棋子与指针命中使用同一块按设备像素对齐的方形区域；悬停高亮通过 Chessground 自己的 `getKeyAtDomPos` 计算。没有后端、数据库、遥测或外部运行时资源。
 
 ## 42ANS Workshop 品牌
