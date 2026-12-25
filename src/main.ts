@@ -80,13 +80,6 @@ function pieceSide(pieceEl: HTMLElement): Side | undefined {
   return undefined;
 }
 
-/** a1 is dark; squares whose zero-based file + rank sum is odd are light. */
-function isLightSquare(square: Key): boolean {
-  const file = square.charCodeAt(0) - 'a'.charCodeAt(0);
-  const rank = square.charCodeAt(1) - '1'.charCodeAt(0);
-  return (file + rank) % 2 === 1;
-}
-
 /**
  * Attach the view-only piece decorations to Chessground's animated nodes.
  *
@@ -116,11 +109,6 @@ function syncPiecePresentation(): void {
 
     if (pieceEl.classList.contains('pawn')) pieceEl.classList.add('is-line-infantry');
     pieceEl.dataset.resistance = String(piece.resistance);
-
-    // Keep the flat digit calm on pale squares and readable on brown ones.
-    // A dragged ghost keeps its origin square's tint for the duration of the drag.
-    const square = isGhost ? piece.square : (pieceEl.cgKey ?? piece.square);
-    pieceEl.dataset.squareTone = isLightSquare(square) ? 'light' : 'dark';
   }
 }
 
