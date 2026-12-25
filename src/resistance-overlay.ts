@@ -6,13 +6,12 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BOARD_UNITS = 8;
-const MIN_FONT_PX = 14;
-const MAX_FONT_PX = 24;
-const FONT_TO_SQUARE_RATIO = 0.29;
-const DIGIT_CAP_HEIGHT_RATIO = 0.72;
-const X_INSET_RATIO = 0.05;
-const Y_INSET_RATIO = 0.05;
-const MIN_INSET_PX = 4.5;
+const MIN_FONT_PX = 12;
+const MAX_FONT_PX = 19;
+const FONT_TO_SQUARE_RATIO = 0.26;
+const X_INSET_RATIO = 0.04;
+const Y_INSET_RATIO = 0.04;
+const MIN_INSET_PX = 3.5;
 
 export class ResistanceOverlay {
   private readonly digits: SVGGElement;
@@ -66,9 +65,9 @@ export class ResistanceOverlay {
       if (text.textContent !== resistance) text.textContent = resistance;
 
       const x = (rect.right - boardRect.left - insetX) * scaleX;
-      // Sit in the upper-right corner of the occupied square, clear of the
-      // line infantry's coat and base. The mask's top edge is its cap line.
-      const y = (rect.top - boardRect.top + insetY + fontPx * DIGIT_CAP_HEIGHT_RATIO) * scaleY;
+      // Keep the compact number tucked into the lower-right corner, with the
+      // alphabetic glyph baseline sitting just above the square's bottom edge.
+      const y = (rect.bottom - boardRect.top - insetY) * scaleY;
       text.setAttribute('x', x.toFixed(3));
       text.setAttribute('y', y.toFixed(3));
       text.setAttribute('font-size', fontUnits.toFixed(3));
