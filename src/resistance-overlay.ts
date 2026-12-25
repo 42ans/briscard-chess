@@ -6,9 +6,9 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BOARD_UNITS = 8;
-const MIN_FONT_PX = 12;
-const MAX_FONT_PX = 19;
-const FONT_TO_SQUARE_RATIO = 0.26;
+const MIN_FONT_PX = 10;
+const MAX_FONT_PX = 16;
+const FONT_TO_SQUARE_RATIO = 0.22;
 const X_INSET_RATIO = 0.04;
 const Y_INSET_RATIO = 0.04;
 const MIN_INSET_PX = 3.5;
