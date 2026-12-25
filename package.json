@@ -1,0 +1,22 @@
+{
+  "name": "briscard-chess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Briscard: a minimal Napoleonic line-infantry board game demo.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/rules.test.mjs tests/board-geometry.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lichess-org/chessground": "10.5.0"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

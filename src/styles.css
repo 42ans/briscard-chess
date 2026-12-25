@@ -1,0 +1,171 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Minimal page shell adapted from 42ans chess's src/styles.css with permission
+ * recorded in the project README. Palette, radii, shadows and type roles follow
+ * the same Lichess-inspired light theme as 42ans chess.
+ */
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Roboto';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/roboto-latin.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+  --font-sans: 'Noto Sans', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-ui: 'Roboto', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --c-bg-page: #edebe9;
+  --c-font: #4d4d4d;
+  --header-h: 60px;
+  --pad-y: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--c-bg-page);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--c-bg-page);
+  color: var(--c-font);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The sole page chrome: the official 42ANS Workshop brand mark. */
+.site-header {
+  height: var(--header-h);
+  border-bottom: 1px solid #e3e0dd;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.site-header-inner {
+  width: 100%;
+  height: 100%;
+  padding: 0 clamp(16px, 2.4vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-logo {
+  display: block;
+  width: clamp(180px, 18vw, 232px);
+  height: auto;
+  flex: none;
+}
+
+/* Nothing below the brand mark except the centered board. */
+.workspace {
+  width: 100%;
+  padding: var(--pad-y) 24px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.board-stage {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/*
+ * Bound the column by both viewport width and usable height below the header.
+ * ResizeObserver in main.ts snaps the rendered frame to a whole-square device
+ * pixel grid, exactly as in 42ans chess.
+ */
+.board-column {
+  width: min(100%, calc(100svh - 132px), 800px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.board-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  flex: none;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 4px 12px -4px rgb(0 0 0 / 0.22);
+}
+
+.board-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.cg-wrap.board {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  background: transparent;
+  border-radius: 3px;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 12px;
+  isolation: isolate;
+  box-shadow: none;
+}
+
+/*
+ * Keep pieces, squares and the canvas on the exact frame already snapped to
+ * device pixels; a second independent container rounding pass would shave a
+ * fractional band at non-integer DPRs. Pointer hit testing still reads
+ * cg-board's live rectangle.
+ */
+.cg-wrap.board > cg-container {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --pad-y: 14px;
+  }
+
+  .workspace {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .board-column {
+    width: min(100%, calc(100svh - 116px), 800px);
+  }
+}
