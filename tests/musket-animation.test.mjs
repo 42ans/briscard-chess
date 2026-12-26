@@ -6,6 +6,7 @@ import {
   AIM_SHIFT_RATIO,
   ARTBOARD_WIDTH,
   BODY_CENTER,
+  FIRE_PRE_DELAY_MS,
   FIRE_TIMING,
   LOADED_ANGLE,
   LOADED_POSE,
@@ -154,22 +155,31 @@ describe('musket poses and directions', () => {
 });
 
 describe('musket timelines', () => {
-  test('fire: loaded → aim → 0.2 s hold → faster recoil and rebound → 0.2 s hold → unloaded', () => {
-    assert.equal(PHASE_GAP_MS, 200);
-    assert.ok(FIRE_TIMING.recoilStart - FIRE_TIMING.aimEnd >= 200, 'aim is held for at least 0.2 s before recoil');
-    assert.ok(FIRE_TIMING.returnStart - FIRE_TIMING.recoilEnd >= 200, 'recoil is held for at least 0.2 s before return');
+  test('fire: loaded → 0.1 s wait → aim → 0.25 s hold → 21 ms recoil → 0.25 s hold → unloaded', () => {
+    assert.equal(FIRE_PRE_DELAY_MS, 100);
+    assert.equal(PHASE_GAP_MS, 250);
+    assert.equal(FIRE_TIMING.preDelayEnd, 100, 'the loaded pose waits 0.1 s before the fire animation starts');
+    assert.equal(FIRE_TIMING.aimEnd, 250, 'aiming finishes 150 ms after the 0.1 s initial wait');
+    assert.ok(FIRE_TIMING.recoilStart - FIRE_TIMING.aimEnd >= 250, 'aim is held for 250 ms before recoil');
+    assert.ok(FIRE_TIMING.returnStart - FIRE_TIMING.recoilEnd >= 250, 'recoil is held for 250 ms before return');
     assert.equal(FIRE_TIMING.recoilPeak - FIRE_TIMING.recoilStart, RECOIL_OUT_MS);
     assert.equal(FIRE_TIMING.recoilEnd - FIRE_TIMING.recoilPeak, RECOIL_BACK_MS);
     const recoilPhaseDuration = FIRE_TIMING.recoilEnd - FIRE_TIMING.recoilStart;
-    assert.equal(recoilPhaseDuration, 82, 'recoil phase is 82 ms, down from 155 ms');
-    assert.ok(RECOIL_OUT_MS < 50 && RECOIL_BACK_MS < 60, 'both halves of recoil are quicker than before');
+    assert.equal(RECOIL_OUT_MS, 9);
+    assert.equal(RECOIL_BACK_MS, 12);
+    assert.equal(recoilPhaseDuration, 21, 'recoil phase is 21 ms total');
+    assert.equal(FIRE_TIMING.recoilStart, 500);
+    assert.equal(FIRE_TIMING.recoilEnd, 521);
+    assert.equal(FIRE_TIMING.returnStart, 771);
+    assert.equal(FIRE_TIMING.total, 941);
     assert.ok(recoilPhaseDuration < FIRE_TIMING.aimEnd);
     for (const direction of ['up', 'right', 'down', 'left']) {
       const timeline = fireTimeline(direction);
       assert.equal(timeline.duration, FIRE_TIMING.total);
-      assert.equal(timeline.keyframes.length, 7);
-      const [loaded, aim, aimHold, recoil, rebound, aimReturnHold, unloaded] = timeline.keyframes;
+      assert.equal(timeline.keyframes.length, 8);
+      const [loaded, loadedWait, aim, aimHold, recoil, rebound, aimReturnHold, unloaded] = timeline.keyframes;
       assert.equal(loaded.transform, musketTransform(LOADED_POSE));
+      assert.equal(loadedWait.transform, loaded.transform, 'loaded pose holds still for the initial 0.1 s wait');
       assert.equal(aim.transform, musketTransform(aimPose(direction)));
       assert.equal(aimHold.transform, aim.transform, 'aim pose holds until recoil starts');
       assert.equal(recoil.transform, musketTransform(recoilPose(direction)));
@@ -178,6 +188,7 @@ describe('musket timelines', () => {
       assert.equal(unloaded.transform, musketTransform(UNLOADED_POSE));
       const expectedTimes = [
         0,
+        FIRE_TIMING.preDelayEnd,
         FIRE_TIMING.aimEnd,
         FIRE_TIMING.recoilStart,
         FIRE_TIMING.recoilPeak,
@@ -186,6 +197,7 @@ describe('musket timelines', () => {
         FIRE_TIMING.total,
       ];
       timeline.keyframes.forEach((frame, index) => close(frame.offset, expectedTimes[index] / FIRE_TIMING.total));
+      assert.equal(loaded.easing, 'linear');
       assert.equal(aim.easing, 'linear');
       assert.equal(rebound.easing, 'linear');
       for (const frame of timeline.keyframes) assert.ok(frame.offset >= 0 && frame.offset <= 1);
@@ -196,9 +208,12 @@ describe('musket timelines', () => {
     }
   });
 
-  test('reload: move upright → 0.2 s hold → compress and rebound → 0.2 s hold → loaded diagonal', () => {
-    assert.ok(RELOAD_TIMING.compressStart - RELOAD_TIMING.uprightEnd >= 200, 'upright pose holds for at least 0.2 s');
-    assert.ok(RELOAD_TIMING.loadedStart - RELOAD_TIMING.reboundEnd >= 200, 'rebounded pose holds for at least 0.2 s');
+  test('reload: move upright → 0.25 s hold → compress and rebound → 0.25 s hold → loaded diagonal', () => {
+    assert.equal(RELOAD_TIMING.compressStart - RELOAD_TIMING.uprightEnd, 250, 'upright pose holds for 250 ms');
+    assert.equal(RELOAD_TIMING.loadedStart - RELOAD_TIMING.reboundEnd, 250, 'rebounded pose holds for 250 ms');
+    assert.equal(RELOAD_TIMING.compressStart, 390);
+    assert.equal(RELOAD_TIMING.loadedStart, 825);
+    assert.equal(RELOAD_TIMING.total, 1005);
     assert.ok(RELOAD_TIMING.compressStart > RELOAD_TIMING.uprightEnd);
     assert.ok(RELOAD_TIMING.compressPeak > RELOAD_TIMING.compressStart);
     assert.ok(RELOAD_TIMING.reboundEnd > RELOAD_TIMING.compressPeak);

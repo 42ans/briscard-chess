@@ -64,7 +64,9 @@ export class ResistanceOverlay {
       const y = (rect.bottom - boardRect.top - insetPx) * scaleY;
       text.setAttribute('x', x.toFixed(3));
       text.setAttribute('y', y.toFixed(3));
-      text.setAttribute('font-size', fontUnits.toFixed(3));
+      // High precision keeps the rendered digit size identical to the CSS
+      // coordinate labels (both 12/83 of the live square) at any DPR.
+      text.setAttribute('font-size', fontUnits.toFixed(6));
       text.setAttribute('opacity', opacity.toFixed(3));
       live.add(piece);
     }

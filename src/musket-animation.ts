@@ -44,19 +44,22 @@ export const LOADED_ANGLE = 45;
 export const RECOIL_DISTANCE = 5.5;
 export const RELOAD_COMPRESSION = 4.5;
 
-/** Every distinct musket phase is separated from the next by at least 0.2 s. */
-export const PHASE_GAP_MS = 200;
-/** Recoil is deliberately snappier than the original 155 ms wind-up/rebound. */
-export const RECOIL_OUT_MS = 34;
-export const RECOIL_BACK_MS = 48;
+/** Hold the loaded pose for 0.1 s before the fire animation begins moving. */
+export const FIRE_PRE_DELAY_MS = 100;
+/** Every distinct musket phase is separated from the next by 250 ms. */
+export const PHASE_GAP_MS = 250;
+/** Snappy recoil: 21 ms total, split into 9 ms toward the buttstock and 12 ms back. */
+export const RECOIL_OUT_MS = 9;
+export const RECOIL_BACK_MS = 12;
 
 export const FIRE_TIMING = {
-  aimEnd: 150,
-  recoilStart: 150 + PHASE_GAP_MS,
-  recoilPeak: 150 + PHASE_GAP_MS + RECOIL_OUT_MS,
-  recoilEnd: 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS,
-  returnStart: 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS + PHASE_GAP_MS,
-  total: 802,
+  preDelayEnd: FIRE_PRE_DELAY_MS,
+  aimEnd: FIRE_PRE_DELAY_MS + 150,
+  recoilStart: FIRE_PRE_DELAY_MS + 150 + PHASE_GAP_MS,
+  recoilPeak: FIRE_PRE_DELAY_MS + 150 + PHASE_GAP_MS + RECOIL_OUT_MS,
+  recoilEnd: FIRE_PRE_DELAY_MS + 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS,
+  returnStart: FIRE_PRE_DELAY_MS + 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS + PHASE_GAP_MS,
+  total: FIRE_PRE_DELAY_MS + 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS + PHASE_GAP_MS + 170,
 } as const;
 
 export const RELOAD_TIMING = {
@@ -65,7 +68,7 @@ export const RELOAD_TIMING = {
   compressPeak: 140 + PHASE_GAP_MS + 85,
   reboundEnd: 140 + PHASE_GAP_MS + 85 + 100,
   loadedStart: 140 + PHASE_GAP_MS + 85 + 100 + PHASE_GAP_MS,
-  total: 905,
+  total: 140 + PHASE_GAP_MS + 85 + 100 + PHASE_GAP_MS + 180,
 } as const;
 
 export const UNLOADED_POSE: MusketPose = {
@@ -184,13 +187,14 @@ export interface MusketTimeline {
 const msOffset = (time: number, total: number) => time / total;
 
 /**
- * Loaded → aim → hold ≥0.2 s → quick recoil toward the buttstock and rebound
- * → hold ≥0.2 s → return to the original unloaded pose.
+ * Loaded → hold 0.1 s → aim → hold 0.25 s → 21 ms recoil toward the buttstock
+ * and rebound → hold 0.25 s → return to the original unloaded pose.
  */
 export function fireTimeline(direction: FireDirection): MusketTimeline {
   const aim = aimPose(direction);
   const recoil = recoilPose(direction);
   const total = FIRE_TIMING.total;
+  const loadedTransform = musketTransform(LOADED_POSE);
   const aimTransform = musketTransform(aim);
   const unloadedTransform = musketTransform(UNLOADED_POSE);
   const recoilTransform = musketTransform(recoil);
@@ -198,8 +202,13 @@ export function fireTimeline(direction: FireDirection): MusketTimeline {
     duration: total,
     keyframes: [
       {
-        transform: musketTransform(LOADED_POSE),
+        transform: loadedTransform,
         offset: 0,
+        easing: 'linear',
+      },
+      {
+        transform: loadedTransform,
+        offset: msOffset(FIRE_TIMING.preDelayEnd, total),
         easing: 'cubic-bezier(0.2, 0.78, 0.25, 1)',
       },
       {
@@ -236,8 +245,8 @@ export function fireTimeline(direction: FireDirection): MusketTimeline {
 }
 
 /**
- * Unloaded → upright on the body midline → hold ≥0.2 s → compress down and
- * rebound → hold ≥0.2 s → loaded diagonal pose.
+ * Unloaded → upright on the body midline → hold 0.25 s → compress down and
+ * rebound → hold 0.25 s → loaded diagonal pose.
  */
 export function reloadTimeline(): MusketTimeline {
   const total = RELOAD_TIMING.total;

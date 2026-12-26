@@ -20,27 +20,29 @@ function close(actual, expected, epsilon = 1e-9) {
   assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} should be within ${epsilon} of ${expected}`);
 }
 
-test('resistance and coordinate labels share the original 8×8 PC reference proportions', () => {
+test('resistance digits use the same square-bound size as coordinate labels', () => {
   assert.equal(REFERENCE_SQUARE_PX, 83);
   assert.equal(COORDINATE_REFERENCE_FONT_PX, 12);
   assert.equal(COORDINATE_REFERENCE_PADDING_PX, 4);
-  assert.equal(RESISTANCE_REFERENCE_FONT_PX, 16);
+  assert.equal(RESISTANCE_REFERENCE_FONT_PX, 12);
+  assert.equal(RESISTANCE_REFERENCE_FONT_PX, COORDINATE_REFERENCE_FONT_PX);
   assert.equal(RESISTANCE_REFERENCE_INSET_PX, 3.5);
   close(COORDINATE_FONT_TO_SQUARE_RATIO, 12 / 83, 1e-12);
   close(COORDINATE_PADDING_TO_SQUARE_RATIO, 4 / 83, 1e-12);
-  close(RESISTANCE_FONT_TO_SQUARE_RATIO, 16 / 83, 1e-12);
+  close(RESISTANCE_FONT_TO_SQUARE_RATIO, 12 / 83, 1e-12);
+  close(RESISTANCE_FONT_TO_SQUARE_RATIO, COORDINATE_FONT_TO_SQUARE_RATIO, 1e-15);
   close(RESISTANCE_INSET_TO_SQUARE_RATIO, 3.5 / 83, 1e-12);
 
   for (const square of [44.5, 64, 83, 100, 132.8]) {
     const metrics = resistanceLabelMetrics(square);
-    close(metrics.fontPx / square, 16 / 83, 1e-12);
+    close(metrics.fontPx / square, 12 / 83, 1e-12);
     close(metrics.insetPx / square, 3.5 / 83, 1e-12);
   }
-  close(resistanceLabelMetrics(83).fontPx, 16, 1e-12);
+  close(resistanceLabelMetrics(83).fontPx, 12, 1e-12);
   close(resistanceLabelMetrics(83).insetPx, 3.5, 1e-12);
-  close(resistanceLabelMetrics(44.5).fontPx, 8.578313253, 1e-9);
+  close(resistanceLabelMetrics(44.5).fontPx, 6.4337349398, 1e-9);
   close(resistanceLabelMetrics(44.5).insetPx, 1.876506024, 1e-9);
-  close(resistanceLabelMetrics(100).fontPx, 19.277108434, 1e-9);
+  close(resistanceLabelMetrics(100).fontPx, 14.4578313253, 1e-9);
   close(resistanceLabelMetrics(100).insetPx, 4.21686747, 1e-9);
 });
 
