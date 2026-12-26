@@ -79,6 +79,13 @@
 .cg-wrap coords coord {
   box-sizing: border-box;
   padding-top: 4px;
+}
+/*
+ * Chessground shifts every rank label down by 39% of a square. Cancel that
+ * with the same specificity and a later rule so 1–8 sit in the upper-right
+ * corner of their own squares instead of near the lower edge.
+ */
+.cg-wrap coords.ranks coord {
   transform: none;
 }
 .cg-wrap coords.files {
