@@ -9,11 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/rules.test.mjs tests/board-geometry.test.mjs",
+    "test": "node --test tests/rules.test.mjs tests/board-geometry.test.mjs tests/musket-animation.test.mjs tests/label-metrics.test.mjs",
     "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@lichess-org/chessground": "10.5.0"
   },
   "devDependencies": {
     "typescript": "7.1.2",

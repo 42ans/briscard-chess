@@ -2,9 +2,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * Board skin adapted from 42ans chess's src/board.css with permission recorded
- * in the project README. Interaction and animations come from
- * @lichess-org/chessground 10.5.0 (GPL-3.0-or-later). The brown board texture
- * comes from lichess-org/lila under AGPLv3+; see THIRD_PARTY_NOTICES.md.
+ * in the project README. The 16×16 interaction layer is Briscard's own, but
+ * keeps the brown checkerboard, inner coordinates, green selection/last-move/
+ * destination styling and bronze palette established by 42ans chess.
  */
 
 .board-frame {
@@ -15,118 +15,186 @@
   --resistance-on-dark: var(--square-light);
 }
 
-.cg-wrap[data-board='brown'] {
-  --board-art: url('/assets/boards/brown.png');
+.board {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
   --coord-on-dark: #f0d9b5;
   --coord-on-light: #946f51;
 }
 
-.cg-wrap cg-board {
-  /* The textured brown board is painted on #board-surface underneath. */
-  background: transparent;
-  border-radius: inherit;
+.board:focus-visible {
+  outline: 3px solid #245226;
+  outline-offset: 3px;
+}
+
+/* The board's floor: 256 equal squares, clipped to the rounded outer frame. */
+.board-squares {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  grid-template-rows: repeat(16, minmax(0, 1fr));
+  border-radius: 3px;
   overflow: hidden;
 }
 
+.square {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* Move hints and overlays, aligned with lila's 2D brown board theme. */
-.cg-wrap cg-board square.move-dest {
-  background: radial-gradient(rgb(20 85 30 / 0.5) 19%, rgb(0 0 0 / 0) 20%);
-  pointer-events: auto;
-}
-.cg-wrap cg-board square.oc.move-dest {
-  background: radial-gradient(transparent 0%, transparent 79%, rgb(20 85 0 / 0.3) 80%);
-}
-.cg-wrap cg-board square.last-move {
-  will-change: transform;
+.square.last-move {
   background-color: rgb(155 199 0 / 0.41);
 }
-.cg-wrap cg-board square.selected {
+.square.move-dest {
+  background: radial-gradient(rgb(20 85 30 / 0.5) 19%, rgb(0 0 0 / 0) 20%);
+}
+.square.attack-dest {
+  background: radial-gradient(transparent 0%, transparent 79%, rgb(20 85 0 / 0.3) 80%);
+}
+.square.selected {
   background-color: rgb(20 85 30 / 0.5);
+}
+.square.move-dest.hover {
+  background: rgb(20 85 30 / 0.3);
+}
+.square.attack-dest.hover {
+  background-color: rgb(20 85 30 / 0.3);
+}
+.square.keyboard-cursor {
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 3px #ffffff,
+    inset 0 0 0 6px #1d4f27;
+}
+
+.square {
+  cursor: grab;
+}
+.board[data-interactive='true'] .square.own-piece {
+  cursor: grab;
+}
+.board[data-interactive='true'] .square.move-dest,
+.board[data-interactive='true'] .square.attack-dest {
+  cursor: pointer;
+}
+.board.is-dragging,
+.board.is-dragging .square,
+.board.is-panning,
+.board.is-panning .square {
+  cursor: grabbing;
 }
 
 /*
- * Hover is assigned from pointer coordinates in main.ts using the same hit
- * test as Chessground's move acceptance, rather than a detached :hover layer.
+ * Coordinates stay pinned to the visible frame's right and bottom edges, but
+ * their tracks pan with the squares and clip at the viewport. A row label thus
+ * remains in the upper-right corner of its own square row; a file label stays
+ * in the lower-left of its own column.
  */
-.cg-wrap cg-board square.move-dest.hover {
-  background: rgb(20 85 30 / 0.3);
-}
-
-/* Coordinates stay inside the board, as in 42ans chess. */
-.cg-wrap coords {
+.coords {
   position: absolute;
-  display: flex;
+  z-index: 5;
+  display: block;
+  overflow: hidden;
+  margin: 0;
   pointer-events: none;
   font-family: var(--font-sans);
-  font-size: clamp(8px, calc(6.6667px + 0.444444vw), 12px);
+  /*
+   * Reference 8×8 PC view at 1280×800: 83 px square, 12 px coordinates, 4 px
+   * inset. --square-size is written by BoardView from the live frame width,
+   * so both labels and their padding scale strictly with the squares.
+   */
+  font-size: calc(var(--square-size, 83px) * 0.1445783133);
   font-weight: 700;
   line-height: 1;
   text-shadow: none;
   user-select: none;
 }
-.cg-wrap coords.ranks {
-  left: auto;
-  right: 4px;
+.coords.ranks,
+.coords.files {
+  inset: 0;
+}
+.coords-track {
+  position: absolute;
+  display: grid;
+}
+.coords.ranks .coords-track {
   top: 0;
-  width: auto;
-  height: 100%;
-  flex-flow: column-reverse;
-  align-items: flex-end;
+  left: 0;
+  width: 100%;
+  height: 200%;
+  grid-template-rows: repeat(16, minmax(0, 1fr));
 }
-.cg-wrap coords.ranks.black {
-  flex-flow: column;
-}
-.cg-wrap coords coord {
-  box-sizing: border-box;
-  padding-top: 4px;
-}
-/*
- * Chessground shifts every rank label down by 39% of a square. Cancel that
- * with the same specificity and a later rule so 1–8 sit in the upper-right
- * corner of their own squares instead of near the lower edge.
- */
-.cg-wrap coords.ranks coord {
-  transform: none;
-}
-.cg-wrap coords.files {
+.coords.files .coords-track {
   left: 0;
   bottom: 0;
-  width: 100%;
+  width: 200%;
   height: 1.4em;
-  flex-flow: row;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  align-items: start;
+}
+.coords .coord {
+  display: block;
+  min-width: 0;
+}
+.coords.ranks .coord {
+  padding: calc(var(--square-size, 83px) * 0.0481927711) calc(var(--square-size, 83px) * 0.0481927711) 0 0;
+  text-align: right;
+}
+.coords.files .coord {
+  padding-left: calc(var(--square-size, 83px) * 0.0481927711);
   text-align: left;
   text-transform: lowercase;
 }
-.cg-wrap coords.files.black {
-  flex-flow: row-reverse;
-}
-.cg-wrap coords coord {
-  flex: 1 1 auto;
-}
-.cg-wrap coords.files coord {
-  padding-left: 4px;
-}
-.cg-wrap coords .coord-light {
+.coords .coord-light {
   color: var(--coord-on-light);
 }
-.cg-wrap coords .coord-dark {
+.coords .coord-dark {
   color: var(--coord-on-dark);
+}
+.coords .coord.is-clipped {
+  visibility: hidden;
 }
 
 /*
- * Line infantry uses Chessground's real pawn <piece> node, so dragging,
- * selecting, capture fades and move animations stay on the native animated
- * node. The source artboard is 45x51: the pseudo-element has exactly the
- * square's width and 51/45 of its height, bottom-aligned. The pawn body keeps
- * its original scale and the musket rises above the square without clipping.
+ * Each piece lives in a square-sized box and is placed by a translate of whole
+ * box percentages. The body/hat layer is the original 45×51 artboard minus the
+ * gun: width 100%, height 113.333%, bottom-aligned. The independent musket box
+ * overlays the same artboard coordinates, so its unloaded pose is pixel-for-
+ * pixel the original sprite.
  */
-.cg-wrap piece.is-line-infantry,
-.cg-wrap piece.ghost.pawn {
-  background-image: none !important;
+.board-pieces {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 
-.cg-wrap piece.is-line-infantry::before,
-.cg-wrap piece.ghost.pawn::before {
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6.25%;
+  height: 6.25%;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.piece::before {
   content: '';
   position: absolute;
   left: 0;
@@ -139,22 +207,45 @@
   pointer-events: none;
 }
 
-.cg-wrap piece.is-line-infantry.white::before,
-.cg-wrap piece.ghost.pawn.white::before {
-  background-image: url('/assets/pieces/line-infantry/wI.svg');
+.piece.white::before {
+  background-image: url('/assets/pieces/line-infantry/wI-body.svg');
+}
+.piece.black::before {
+  background-image: url('/assets/pieces/line-infantry/bI-body.svg');
 }
 
-.cg-wrap piece.is-line-infantry.black::before,
-.cg-wrap piece.ghost.pawn.black::before {
-  background-image: url('/assets/pieces/line-infantry/bI.svg');
+.musket {
+  position: absolute;
+  display: block;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+.piece.white .musket {
+  background-image: url('/assets/pieces/line-infantry/wI-musket.svg');
+}
+.piece.black .musket {
+  background-image: url('/assets/pieces/line-infantry/bI-musket.svg');
+}
+
+/* Drag ghost matches Chessground's faded source piece and lifted moving copy. */
+.piece.drag-origin {
+  opacity: 0.3;
+}
+.piece.drag-ghost {
+  z-index: 10;
+  opacity: 1;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.28));
 }
 
 /*
  * Resistance digits are a moving mask over one stationary inverse checkerboard.
  * A light square shows the dark-square tone and a dark square shows the
  * light-square tone, so the glyph changes naturally as its mask crosses a grid
- * line. The mask sits above the board's pieces (including the drag ghost); its
- * text nodes are positioned by src/resistance-overlay.ts. No outline, shadow,
+ * line. The mask sits above every piece (including the drag ghost); its text
+ * nodes are positioned by src/resistance-overlay.ts. No outline, shadow,
  * gradient or badge: only the two board tones swapped.
  */
 .resistance-layer {
@@ -178,4 +269,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
+}
+
+@media (max-width: 640px) {
+  .piece.drag-ghost {
+    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+  }
 }

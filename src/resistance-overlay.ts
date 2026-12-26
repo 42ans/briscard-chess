@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The resistance digits are a moving SVG mask over one stationary inverse
-// checkerboard. Reading the real Chessground pieces keeps click moves, drags,
-// the drag ghost and capture fades in sync without touching its animation code.
+// checkerboard. Reading the live board pieces keeps moves, drags, the drag
+// ghost and destruction fades in sync with the board view.
+
+import { resistanceLabelMetrics } from './label-metrics';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const BOARD_UNITS = 8;
-const MIN_FONT_PX = 10;
-const MAX_FONT_PX = 16;
-const FONT_TO_SQUARE_RATIO = 0.22;
-const X_INSET_RATIO = 0.04;
-const Y_INSET_RATIO = 0.04;
-const MIN_INSET_PX = 3.5;
+const BOARD_UNITS = 16;
 
 export class ResistanceOverlay {
   private readonly digits: SVGGElement;
@@ -37,17 +33,15 @@ export class ResistanceOverlay {
       return;
     }
 
-    const square = Math.min(boardRect.width, boardRect.height) / 8;
+    const square = Math.min(boardRect.width, boardRect.height) / BOARD_UNITS;
     const scaleX = BOARD_UNITS / boardRect.width;
     const scaleY = BOARD_UNITS / boardRect.height;
-    const fontPx = Math.min(MAX_FONT_PX, Math.max(MIN_FONT_PX, square * FONT_TO_SQUARE_RATIO));
-    const insetX = Math.max(MIN_INSET_PX, square * X_INSET_RATIO);
-    const insetY = Math.max(MIN_INSET_PX, square * Y_INSET_RATIO);
+    const { fontPx, insetPx } = resistanceLabelMetrics(square);
     const fontUnits = fontPx * scaleY;
     const live = new Set<HTMLElement>();
 
     for (const piece of this.boardEl.querySelectorAll<HTMLElement>(
-      'piece.is-line-infantry[data-resistance]',
+      '.piece.is-line-infantry[data-resistance]',
     )) {
       const resistance = piece.dataset.resistance;
       const rect = piece.getBoundingClientRect();
@@ -64,10 +58,10 @@ export class ResistanceOverlay {
       }
       if (text.textContent !== resistance) text.textContent = resistance;
 
-      const x = (rect.right - boardRect.left - insetX) * scaleX;
+      const x = (rect.right - boardRect.left - insetPx) * scaleX;
       // Keep the compact number tucked into the lower-right corner, with the
       // alphabetic glyph baseline sitting just above the square's bottom edge.
-      const y = (rect.bottom - boardRect.top - insetY) * scaleY;
+      const y = (rect.bottom - boardRect.top - insetPx) * scaleY;
       text.setAttribute('x', x.toFixed(3));
       text.setAttribute('y', y.toFixed(3));
       text.setAttribute('font-size', fontUnits.toFixed(3));

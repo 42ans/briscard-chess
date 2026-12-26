@@ -1,32 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Interaction wiring adapted from 42ans chess's src/main.ts, used with the
-// permission recorded in the project README. Only the parts needed by this
-// two-infantry demo remain: Chessground selection/drag/animation, the aligned
-// textured canvas, pointer hover and reduced-motion handling.
+// Interaction wiring adapted from 42ans chess's main.ts with permission noted
+// in the README. Briscard's 16×16 board, probabilistic combat, ammunition,
+// reload gesture and independent musket animation replace the 8×8 Chessground
+// integration that this demo started with.
 
-import '@lichess-org/chessground/assets/chessground.base.css';
 import './board.css';
 import './styles.css';
 
-import { Chessground } from '@lichess-org/chessground';
-import type { Api } from '@lichess-org/chessground/api';
-import type { Key } from '@lichess-org/chessground/types';
-import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
+import { deviceAlignedBoardWidth } from './board-geometry';
 import { BoardSurface } from './board-surface';
+import { BoardView, MOVE_DURATION_MS } from './board-view';
 import { ResistanceOverlay } from './resistance-overlay';
 import {
-  applyMove,
+  BOARD_SIZE,
+  actionForTarget,
+  attemptAction,
+  coordinatesOf,
   createInitialPosition,
-  legalDestinations,
+  legalActionsFrom,
   pieceAt,
-  toFen,
+  squareAt,
+  type Action,
   type Position,
   type Side,
+  type Square,
 } from './rules';
 
-const MOVE_DURATION_MS = 250;
 const SIDE_NAMES: Record<Side, string> = { w: '白方', b: '黑方' };
+const ACTION_SYNC_MS = 900;
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -45,89 +47,29 @@ const boardSurfaceEl = requireElement<HTMLCanvasElement>('board-surface');
 const resistanceLayerEl = requireSvgElement('resistance-layer');
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 let motionEnabled = !reducedMotionQuery.matches;
-let resistanceOverlay: ResistanceOverlay;
+let resistanceOverlay: ResistanceOverlay | undefined;
 let resistanceDeadline = 0;
 let resistanceFrame = 0;
 
 new BoardSurface(boardSurfaceEl);
 
 let position: Position = createInitialPosition();
+let selected: Square | null = null;
+let busy = false;
+let keyboardCursor: Square | null = null;
 
-function cgColor(side: Side): 'white' | 'black' {
-  return side === 'w' ? 'white' : 'black';
+function isInteractive(): boolean {
+  return !busy && position.winner === null;
 }
 
-/**
- * Translate the Briscard position into Chessground's public configuration.
- * The engine decides every destination; Chessground only renders and reports
- * user intent for those destinations.
- */
-function boardConfig(immediate = false) {
-  const interactive = position.winner === null;
-  const lastMove: Key[] = position.lastMove ? [position.lastMove[0], position.lastMove[1]] : [];
-
-  return {
-    fen: toFen(position),
-    orientation: 'white' as const,
-    turnColor: cgColor(position.turn),
-    lastMove,
-    highlight: { lastMove: true, check: false },
-    animation: { enabled: !immediate && motionEnabled, duration: MOVE_DURATION_MS },
-    movable: {
-      free: false,
-      color: interactive ? cgColor(position.turn) : undefined,
-      dests: interactive ? legalDestinations(position) : new Map<Key, Key[]>(),
-      showDests: true,
-    },
-    drawable: { autoShapes: [] },
-  };
-}
-
-type ChessgroundPiece = HTMLElement & { cgKey?: Key };
-
-function pieceSide(pieceEl: HTMLElement): Side | undefined {
-  if (pieceEl.classList.contains('white')) return 'w';
-  if (pieceEl.classList.contains('black')) return 'b';
-  return undefined;
-}
-
-/**
- * Attach the view-only piece decorations to Chessground's animated nodes.
- *
- * - Chessground only knows standard roles, so each infantry is exposed as a
- *   pawn. `is-line-infantry` makes CSS paint the licensed wI/bI SVG instead.
- * - The resistance is written to `data-resistance`; ResistanceOverlay mirrors
- *   every live piece's glyphs into a moving mask above the inverse-checkerboard
- *   layer, so click moves, dragging, the drag ghost and capture fades all show
- *   the same number as the real Chessground piece.
- *
- * A captured real node keeps its last data value until Chessground removes it.
- * The ghost is a separate node whose classes Chessground resets at drag start;
- * our mousedown/touchstart listeners run just after Chessground's own drag
- * handler so the ghost receives the same class and data for that drag.
- */
-function syncPiecePresentation(): void {
-  for (const pieceEl of boardEl.querySelectorAll<ChessgroundPiece>('piece')) {
-    const side = pieceSide(pieceEl);
-    if (!side) continue;
-
-    const isGhost = pieceEl.classList.contains('ghost');
-    const piece = isGhost
-      ? position.pieces.find((item) => item.side === side)
-      : pieceEl.cgKey
-        ? pieceAt(position, pieceEl.cgKey)
-        : undefined;
-    if (!piece || piece.side !== side) continue;
-
-    if (pieceEl.classList.contains('pawn')) pieceEl.classList.add('is-line-infantry');
-    pieceEl.dataset.resistance = String(piece.resistance);
-  }
-  resistanceOverlay.sync();
+function actionsForSelection() {
+  if (!isInteractive() || !selected) return null;
+  return legalActionsFrom(position, selected);
 }
 
 function runResistanceFrame(now: number): void {
   resistanceFrame = 0;
-  resistanceOverlay.sync();
+  resistanceOverlay?.sync();
   if (now < resistanceDeadline) {
     resistanceFrame = requestAnimationFrame(runResistanceFrame);
   }
@@ -139,155 +81,236 @@ function keepResistanceInSync(duration = MOVE_DURATION_MS + 180): void {
 }
 
 function updateBoardLabel(): void {
-  const rules = '可点击或拖动己方线列步兵：沿横线或竖线移动到空格，或吃掉相邻八格内的敌子。';
+  const rules =
+    '拖动空白处或滑动可以平移棋盘视角。可点击或拖动己方线列步兵：向上、下、左、右移动一格，或向左上、右上、左下、右下相邻的敌子发起近战。有弹药时可向上下左右五格内路径上的首个敌子开火；没有弹药时，先选中棋子，再点击棋子本身装弹。键盘可用方向键移动焦点，回车或空格执行选择、移动、攻击或装弹，Esc取消选择。';
   const pieces = position.pieces
-    .map((piece) => `${SIDE_NAMES[piece.side]}线列步兵位于 ${piece.square}，抗性 ${piece.resistance}`)
+    .map(
+      (piece) =>
+        `${SIDE_NAMES[piece.side]}线列步兵位于 ${piece.square}，抗性 ${piece.resistance}，${piece.ammo ? '已装弹' : '未装弹'}`,
+    )
     .join('；');
   const status = position.winner
-    ? `${SIDE_NAMES[position.winner]}吃掉对方最后一枚线列步兵，对局结束。`
+    ? `${SIDE_NAMES[position.winner]}歼灭对方最后一名线列步兵，对局结束。`
     : `轮到${SIDE_NAMES[position.turn]}。`;
-  boardEl.setAttribute('aria-label', `棋盘。${pieces}。${status}${position.winner ? '' : rules}`);
+  boardEl.setAttribute(
+    'aria-label',
+    `${BOARD_SIZE}乘${BOARD_SIZE}棋盘。${pieces}。${status}${position.winner ? '' : rules}`,
+  );
 }
 
-/**
- * A resize or DPR change moves every cell under a stationary pointer.
- * Snap the frame to whole-square device pixels once and give every visual
- * layer that same box.
- */
-function fitBoardToSquareGrid(): void {
-  const column = boardEl.closest<HTMLElement>('.board-column');
-  const frame = boardEl.parentElement;
-  if (!column || !frame) return;
-  clearPointerHover();
-  const size = deviceAlignedBoardWidth(column.getBoundingClientRect().width, window.devicePixelRatio || 1);
-  if (!(size > 0)) return;
-  frame.style.width = `${size}px`;
-  frame.style.height = `${size}px`;
-  if (resistanceOverlay) {
-    resistanceOverlay.sync();
-    // Chessground redraws piece transforms from its own ResizeObserver after
-    // this frame-size change, so keep mirroring for a moment after the last fit.
-    keepResistanceInSync(250);
-  }
-}
-
-fitBoardToSquareGrid();
-const boardColumnEl = boardEl.closest<HTMLElement>('.board-column');
-if (boardColumnEl) new ResizeObserver(fitBoardToSquareGrid).observe(boardColumnEl);
-window.addEventListener('resize', fitBoardToSquareGrid, { passive: true });
-
-const initialConfig = boardConfig(true);
-const ground: Api = Chessground(boardEl, {
-  ...initialConfig,
-  coordinates: true,
-  coordinatesOnSquares: false,
-  draggable: { enabled: true, showGhost: true },
-  selectable: { enabled: true },
-  drawable: {
-    // User-drawn arrows are off; this demo adds no board annotations.
-    enabled: false,
-    autoShapes: [],
+const boardView = new BoardView(boardEl, {
+  canDrag: (square) => isInteractive() && pieceAt(position, square)?.side === position.turn,
+  onDragStart: (square) => {
+    if (!isInteractive()) return;
+    selected = square;
+    refreshInteractiveState();
+    keepResistanceInSync(500);
   },
-  disableContextMenu: true,
-  movable: {
-    ...initialConfig.movable,
-    events: { after: onUserMove },
+  onSquareClick: (square) => handleSquareClick(square),
+  onDrop: (from, to) => {
+    const action = actionForTarget(position, from, to);
+    if (action) void performAction(action);
+    else refreshInteractiveState();
   },
+  onFrame: () => resistanceOverlay?.sync(),
 });
 
 resistanceOverlay = new ResistanceOverlay(boardEl, resistanceLayerEl);
 
-// The initial render is intentionally snapped (no setup animation), but the
-// animation state must be re-enabled before the first user move. Otherwise
-// Chessground keeps the initial `enabled: false` for White's first move and
-// only starts sliding on later turns.
-ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
+function refreshInteractiveState(): void {
+  boardView.setState({
+    selected,
+    actions: actionsForSelection(),
+    lastMove: position.lastMove,
+    interactive: isInteractive(),
+    turn: position.turn,
+  });
+  updateBoardLabel();
+}
 
-boardEl.setAttribute('role', 'group');
-syncPiecePresentation();
-updateBoardLabel();
+function preferredKeyboardSquare(): Square {
+  return (
+    keyboardCursor ??
+    selected ??
+    position.pieces.find((piece) => piece.side === position.turn)?.square ??
+    position.pieces[0]?.square ??
+    'a1'
+  );
+}
 
-type KeyedSquare = HTMLElement & { cgKey?: Key };
+function showKeyboardCursor(square: Square): void {
+  keyboardCursor = square;
+  boardView.setKeyboardCursor(square);
+  boardView.revealSquare(square);
+}
 
-function clearPointerHover(): void {
-  for (const square of boardEl.querySelectorAll<HTMLElement>('square.hover')) {
-    square.classList.remove('hover');
+const boardFrameEl = boardEl.closest<HTMLElement>('.board-frame');
+boardEl.addEventListener('focus', () => {
+  boardFrameEl?.classList.add('is-keyboard-focused');
+  showKeyboardCursor(preferredKeyboardSquare());
+});
+boardEl.addEventListener('blur', () => {
+  boardFrameEl?.classList.remove('is-keyboard-focused');
+  boardView.setKeyboardCursor(null);
+  keyboardCursor = null;
+});
+boardEl.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'Escape') {
+    selected = null;
+    refreshInteractiveState();
+    return;
+  }
+
+  const steps: Record<string, readonly [number, number]> = {
+    ArrowUp: [0, 1],
+    ArrowDown: [0, -1],
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+  };
+  const step = steps[event.key];
+  if (step) {
+    event.preventDefault();
+    const current = keyboardCursor ?? preferredKeyboardSquare();
+    const coordinates = coordinatesOf(current) ?? [0, 0];
+    const next = squareAt(
+      Math.min(BOARD_SIZE - 1, Math.max(0, coordinates[0] + step[0])),
+      Math.min(BOARD_SIZE - 1, Math.max(0, coordinates[1] + step[1])),
+    );
+    if (next) showKeyboardCursor(next);
+    return;
+  }
+
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    const square = keyboardCursor ?? preferredKeyboardSquare();
+    showKeyboardCursor(square);
+    handleSquareClick(square);
+  }
+});
+
+function handleSquareClick(square: Square): void {
+  if (!isInteractive()) return;
+  const clickedPiece = pieceAt(position, square);
+
+  if (selected === null) {
+    if (clickedPiece && clickedPiece.side === position.turn) {
+      selected = square;
+      refreshInteractiveState();
+    }
+    return;
+  }
+
+  if (square === selected) {
+    const action = actionForTarget(position, selected, square);
+    if (action?.kind === 'reload') {
+      void performAction(action);
+      return;
+    }
+    selected = null;
+    refreshInteractiveState();
+    return;
+  }
+
+  const action = actionForTarget(position, selected, square);
+  if (action) {
+    void performAction(action);
+    return;
+  }
+  if (clickedPiece && clickedPiece.side === position.turn) {
+    selected = square;
+    refreshInteractiveState();
+    return;
+  }
+  selected = null;
+  refreshInteractiveState();
+}
+
+async function performAction(action: Action): Promise<void> {
+  if (busy) return;
+  const result = attemptAction(position, action);
+  if (!result) {
+    selected = null;
+    refreshInteractiveState();
+    return;
+  }
+
+  const animated = motionEnabled;
+  busy = true;
+  selected = null;
+  boardView.setState({
+    selected: null,
+    actions: null,
+    lastMove: position.lastMove,
+    interactive: false,
+    turn: position.turn,
+  });
+  boardEl.setAttribute('aria-busy', 'true');
+  updateBoardLabel();
+  keepResistanceInSync(ACTION_SYNC_MS);
+
+  try {
+    const event = result.event;
+    if (event.kind === 'move') {
+      await boardView.playMove(event.pieceId, event.from, event.to, animated);
+    } else if (event.kind === 'reload') {
+      await boardView.playReload(event.pieceId, animated);
+    } else if (event.kind === 'fire') {
+      await boardView.playFire(event, animated);
+    } else {
+      await boardView.playMelee(event, animated);
+    }
+  } finally {
+    position = result.position;
+    busy = false;
+    boardEl.removeAttribute('aria-busy');
+    boardView.renderPosition(position);
+    refreshInteractiveState();
+    if (document.activeElement === boardEl) {
+      const nextPiece =
+        position.pieces.find((piece) => piece.side === position.turn) ?? position.pieces[0];
+      if (nextPiece) showKeyboardCursor(nextPiece.square);
+    }
+    resistanceOverlay?.sync();
+    keepResistanceInSync(250);
   }
 }
 
 /**
- * Drive the green destination tint from real pointer coordinates and
- * Chessground's own hit test, matching the lookup used to accept a move.
+ * A resize or DPR change moves every cell under a stationary pointer. Snap
+ * the frame to whole-square device pixels once and give every visual layer
+ * that same box.
  */
-function updatePointerHover(event: PointerEvent): void {
-  const state = ground.state;
-  const boardNode = state.dom.elements.board;
-  let next: HTMLElement | undefined;
-
-  if (event.pointerType !== 'touch' && state.selected) {
-    const key = squareAtClientPoint(boardNode.getBoundingClientRect(), state.orientation, event.clientX, event.clientY);
-    if (key && state.movable.dests?.get(state.selected)?.includes(key)) {
-      for (const square of boardNode.querySelectorAll<KeyedSquare>('square.move-dest')) {
-        if (square.cgKey === key && square.style.display !== 'none') {
-          next = square;
-          break;
-        }
-      }
-    }
-  }
-
-  for (const square of boardNode.querySelectorAll<HTMLElement>('square.hover')) {
-    if (square !== next) square.classList.remove('hover');
-  }
-  next?.classList.add('hover');
+function fitBoardToSquareGrid(): void {
+  const column = boardEl.closest<HTMLElement>('.board-column');
+  const frame = boardEl.closest<HTMLElement>('.board-frame');
+  if (!column || !frame) return;
+  const size = deviceAlignedBoardWidth(column.getBoundingClientRect().width, window.devicePixelRatio || 1);
+  if (!(size > 0)) return;
+  frame.style.width = `${size}px`;
+  frame.style.height = `${size}px`;
+  boardView.setViewportSize(size, size);
+  boardView.setState({
+    selected,
+    actions: actionsForSelection(),
+    lastMove: position.lastMove,
+    interactive: isInteractive(),
+    turn: position.turn,
+  });
+  resistanceOverlay?.sync();
+  keepResistanceInSync(250);
 }
 
-boardEl.addEventListener('pointermove', updatePointerHover);
-boardEl.addEventListener('pointerleave', clearPointerHover);
-boardEl.addEventListener('pointercancel', clearPointerHover);
-// Registered after Chessground's own start handler: the ghost now carries the
-// new color/role classes and can receive its line-infantry marker and number.
-// Starting the mask loop here also puts its first animation frame after
-// Chessground's own drag or move frame, keeping glyphs locked to the piece.
-function onPiecePointerStart(): void {
-  syncPiecePresentation();
-  keepResistanceInSync();
-}
-boardEl.addEventListener('mousedown', onPiecePointerStart);
-boardEl.addEventListener('touchstart', onPiecePointerStart, { passive: true });
-document.addEventListener('pointermove', (event) => {
-  if (event.buttons) keepResistanceInSync();
-}, { passive: true });
-document.addEventListener('pointerup', () => keepResistanceInSync(), { passive: true });
-document.addEventListener('pointercancel', () => keepResistanceInSync(), { passive: true });
-window.addEventListener('blur', clearPointerHover);
-window.addEventListener('scroll', clearPointerHover, { capture: true, passive: true });
+boardEl.setAttribute('role', 'group');
+boardView.renderPosition(position);
+refreshInteractiveState();
+fitBoardToSquareGrid();
+resistanceOverlay.sync();
 
-function syncGround(immediate = false): void {
-  ground.cancelMove();
-  ground.set(boardConfig(immediate));
-  ground.selectSquare(null);
-  if (immediate) {
-    ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
-  }
-  ground.redrawAll();
-  syncPiecePresentation();
-  keepResistanceInSync();
-  updateBoardLabel();
-}
-
-function onUserMove(orig: Key, dest: Key): void {
-  const next = applyMove(position, orig, dest);
-  if (!next) {
-    // An intent outside the engine's destination set is rejected outright.
-    syncGround(true);
-    return;
-  }
-  position = next;
-  syncGround(false);
-}
+const boardColumnEl = boardEl.closest<HTMLElement>('.board-column');
+if (boardColumnEl) new ResizeObserver(fitBoardToSquareGrid).observe(boardColumnEl);
+window.addEventListener('resize', fitBoardToSquareGrid, { passive: true });
 
 reducedMotionQuery.addEventListener('change', (event) => {
   motionEnabled = !event.matches;
-  ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
 });

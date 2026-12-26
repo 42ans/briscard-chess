@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The textured board is painted below Chessground exactly as in 42ans chess's
-// FogSurface. This demo has no fog layers, so only the board art remains.
+// The textured-board painting from 42ans chess's FogSurface is simplified here
+// to a 16×16 brown checkerboard. It is painted below the DOM board; pieces,
+// highlights, coordinates and resistance digits are separate layers above it.
+
+import { BOARD_SIZE } from './rules';
 
 const SIZE = 1024;
-const FALLBACK_LIGHT = '#f0d9b5';
-const FALLBACK_DARK = '#b58863';
-const BOARD_ART_URL = `${import.meta.env.BASE_URL}assets/boards/brown.png`;
+const LIGHT = '#f0d9b5';
+const DARK = '#b58863';
 
 export class BoardSurface {
   private readonly context: CanvasRenderingContext2D;
@@ -17,29 +19,17 @@ export class BoardSurface {
     canvas.width = SIZE;
     canvas.height = SIZE;
     this.context = context;
-    this.paintFallback();
-    this.loadBoardArt();
+    this.paintBoard();
   }
 
-  private paintFallback(): void {
-    for (let row = 0; row < 8; row += 1) {
-      for (let column = 0; column < 8; column += 1) {
-        // a8 is light in Chessground's default white-at-bottom orientation.
-        this.context.fillStyle = (row + column) % 2 === 0 ? FALLBACK_LIGHT : FALLBACK_DARK;
-        this.context.fillRect(column * 128, row * 128, 128, 128);
+  private paintBoard(): void {
+    const cell = SIZE / BOARD_SIZE;
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      for (let column = 0; column < BOARD_SIZE; column += 1) {
+        // a16 is light in the fixed white-at-bottom orientation.
+        this.context.fillStyle = (row + column) % 2 === 0 ? LIGHT : DARK;
+        this.context.fillRect(column * cell, row * cell, cell, cell);
       }
     }
-  }
-
-  private loadBoardArt(): void {
-    const art = new Image();
-    art.decoding = 'async';
-    art.onload = () => {
-      const context = this.context;
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(art, 0, 0, SIZE, SIZE);
-    };
-    art.src = BOARD_ART_URL;
   }
 }

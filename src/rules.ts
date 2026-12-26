@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Key } from '@lichess-org/chessground/types';
-
 export type Side = 'w' | 'b';
-export type Square = Key;
+export type Square = string;
+export type ActionKind = 'move' | 'melee' | 'fire' | 'reload';
+export type RandomSource = () => number;
 
 export interface LineInfantry {
+  readonly id: string;
   readonly side: Side;
   readonly square: Square;
-  /** Orange number shown at the square's lower-right; no combat rule uses it yet. */
+  /** Resistance Y/Z used by both attack formulas. */
   readonly resistance: number;
+  /** A loaded infantry may fire once; firing consumes the cartridge. */
+  readonly ammo: boolean;
 }
 
 export interface Position {
@@ -19,48 +22,144 @@ export interface Position {
   readonly winner: Side | null;
 }
 
+export interface LegalActions {
+  readonly moves: readonly Square[];
+  readonly melee: readonly Square[];
+  readonly fire: readonly Square[];
+  readonly reload: boolean;
+}
+
+export interface MoveAction {
+  readonly kind: 'move';
+  readonly from: Square;
+  readonly to: Square;
+}
+
+export interface MeleeAction {
+  readonly kind: 'melee';
+  readonly from: Square;
+  readonly to: Square;
+}
+
+export interface FireAction {
+  readonly kind: 'fire';
+  readonly from: Square;
+  readonly to: Square;
+}
+
+export interface ReloadAction {
+  readonly kind: 'reload';
+  readonly from: Square;
+}
+
+export type Action = MoveAction | MeleeAction | FireAction | ReloadAction;
+
+export interface MoveEvent {
+  readonly kind: 'move';
+  readonly pieceId: string;
+  readonly from: Square;
+  readonly to: Square;
+}
+
+export interface ReloadEvent {
+  readonly kind: 'reload';
+  readonly pieceId: string;
+  readonly from: Square;
+}
+
+export interface FireEvent {
+  readonly kind: 'fire';
+  readonly pieceId: string;
+  readonly from: Square;
+  readonly to: Square;
+  readonly targetId: string;
+  readonly targetSide: Side;
+  readonly distance: number;
+  readonly strength: number;
+  readonly killChance: number;
+  readonly targetDestroyed: boolean;
+}
+
+export interface MeleeEvent {
+  readonly kind: 'melee';
+  readonly pieceId: string;
+  readonly from: Square;
+  readonly to: Square;
+  readonly targetId: string;
+  readonly targetSide: Side;
+  readonly strength: number;
+  /** A's chance to be destroyed: clamp((X - Y) / 100, 0, 1). */
+  readonly targetKillChance: number;
+  /** B's counter-attack chance when A survives: clamp(Y - Z, 0, 1). */
+  readonly counterKillChance: number;
+  readonly targetDestroyed: boolean;
+  readonly attackerDestroyed: boolean;
+}
+
+export type GameEvent = MoveEvent | ReloadEvent | FireEvent | MeleeEvent;
+
+export interface ActionResult {
+  readonly position: Position;
+  readonly event: GameEvent;
+}
+
 /**
- * Briscard's first demo rules
- * ---------------------------
- * - A line infantry may move, without capturing, to any empty square on its
- *   rank or file until another piece blocks the way. It never jumps.
- * - It captures an enemy on any of the eight immediately adjacent squares:
- *   four orthogonal and four diagonal. Captures do not slide.
- * - White and black alternate; White opens. Capturing the opposing side's
- *   last piece ends the demo.
+ * Briscard's 16×16 rules
+ * ----------------------
+ * Every line infantry may perform exactly one action per turn:
+ * - move one empty square up, down, left or right;
+ * - melee-attack an enemy on one of the four diagonal neighbours at strength 90;
+ * - if loaded, fire along an orthogonal ray up to five squares away at the
+ *   first piece encountered, using strengths 85/65/45/25/5 by distance;
+ * - if unloaded, click the selected infantry again to reload.
  *
- * The board artwork is deliberately separate from these rules: Chessground
- * receives standard pawns in the FEN, and the view swaps their artwork for
- * the line-infantry SVGs. The rules here never depend on that rendering choice.
+ * A ranged hit destroys a resistance-Y target with probability
+ * clamp((X - Y) / 100, 0, 1). A melee hit resolves A's destruction first with
+ * the same formula; if A survives, B is destroyed with probability
+ * clamp(Y - Z, 0, 1). The counter-attack formula intentionally has no /100,
+ * exactly as specified in the current brief.
  */
 
-const FILES = 'abcdefgh';
+export const BOARD_SIZE = 16;
+export const FILES = 'abcdefghijklmnop';
+export const INITIAL_WHITE_SQUARE: Square = 'e2';
+export const INITIAL_BLACK_SQUARE: Square = 'e7';
+export const INITIAL_RESISTANCE = 20;
+export const INITIAL_AMMO = false;
+export const MELEE_STRENGTH = 90;
+export const FIRE_RANGE = 5;
+export const FIRE_STRENGTHS = [85, 65, 45, 25, 5] as const;
+
 const ORTHOGONAL_STEPS: readonly (readonly [number, number])[] = [
   [0, 1],
   [0, -1],
   [-1, 0],
   [1, 0],
 ];
-const CAPTURE_STEPS: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [0, -1],
-  [-1, 0],
-  [1, 0],
+const DIAGONAL_STEPS: readonly (readonly [number, number])[] = [
   [-1, 1],
   [1, 1],
   [-1, -1],
   [1, -1],
 ];
 
-export const INITIAL_WHITE_SQUARE: Square = 'e2';
-export const INITIAL_BLACK_SQUARE: Square = 'e7';
-export const INITIAL_RESISTANCE = 20;
-
 export function createInitialPosition(): Position {
   return {
     pieces: [
-      { side: 'w', square: INITIAL_WHITE_SQUARE, resistance: INITIAL_RESISTANCE },
-      { side: 'b', square: INITIAL_BLACK_SQUARE, resistance: INITIAL_RESISTANCE },
+      {
+        id: 'w0',
+        side: 'w',
+        square: INITIAL_WHITE_SQUARE,
+        resistance: INITIAL_RESISTANCE,
+        ammo: INITIAL_AMMO,
+      },
+      {
+        id: 'b0',
+        side: 'b',
+        square: INITIAL_BLACK_SQUARE,
+        resistance: INITIAL_RESISTANCE,
+        ammo: INITIAL_AMMO,
+      },
     ],
     turn: 'w',
     lastMove: null,
@@ -72,124 +171,252 @@ export function otherSide(side: Side): Side {
   return side === 'w' ? 'b' : 'w';
 }
 
-function squareAt(file: number, rank: number): Square | null {
-  if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
-  return `${FILES[file]}${rank + 1}` as Square;
+export function clamp01(value: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(1, Math.max(0, value));
 }
 
-function coordinatesOf(square: Square): readonly [file: number, rank: number] {
-  return [FILES.indexOf(square[0]), square.charCodeAt(1) - '1'.charCodeAt(0)];
+/** Chance for either ranged fire or the primary melee strike to destroy a target. */
+export function attackKillChance(strength: number, targetResistance: number): number {
+  return clamp01((strength - targetResistance) / 100);
+}
+
+/**
+ * Chance that B is destroyed after B's melee attack failed to destroy A.
+ * The current brief gives Y - Z directly, with only a [0, 1] clamp.
+ */
+export function meleeCounterKillChance(
+  targetResistance: number,
+  attackerResistance: number,
+): number {
+  return clamp01(targetResistance - attackerResistance);
+}
+
+/** Enumerate every square key as `file + rank`, e.g. a1 … p16. */
+export function squareAt(file: number, rank: number): Square | null {
+  if (!Number.isInteger(file) || !Number.isInteger(rank)) return null;
+  if (file < 0 || file >= BOARD_SIZE || rank < 0 || rank >= BOARD_SIZE) return null;
+  return `${FILES[file]}${rank + 1}`;
+}
+
+export function coordinatesOf(square: Square): readonly [file: number, rank: number] | null {
+  const file = FILES.indexOf(square[0] ?? '');
+  const rank = Number(square.slice(1)) - 1;
+  if (file < 0 || !Number.isInteger(rank) || rank < 0 || rank >= BOARD_SIZE) return null;
+  return [file, rank];
+}
+
+export function isSquare(square: string): square is Square {
+  return coordinatesOf(square) !== null;
 }
 
 export function pieceAt(position: Position, square: Square): LineInfantry | undefined {
   return position.pieces.find((piece) => piece.square === square);
 }
 
+const NO_ACTIONS: LegalActions = { moves: [], melee: [], fire: [], reload: false };
+
 /**
- * Every legal destination for the piece on `from`, in board geometry rather
- * than in Chessground state. An empty list also covers pieces that are not on
- * the board, belong to the waiting side, or are in a finished game.
+ * Every action available to the piece on `from`, in board geometry. An empty
+ * set also covers pieces that are absent, belong to the waiting side, or are
+ * in a finished game.
  */
-export function legalMovesFrom(position: Position, from: Square): Square[] {
-  if (position.winner !== null) return [];
+export function legalActionsFrom(position: Position, from: Square): LegalActions {
+  if (position.winner !== null) return NO_ACTIONS;
 
   const piece = pieceAt(position, from);
-  if (!piece || piece.side !== position.turn) return [];
+  if (!piece || piece.side !== position.turn) return NO_ACTIONS;
 
+  const coordinates = coordinatesOf(from);
+  if (!coordinates) return NO_ACTIONS;
+  const [file, rank] = coordinates;
   const occupied = new Map(position.pieces.map((item) => [item.square, item] as const));
-  const [file, rank] = coordinatesOf(from);
   const moves: Square[] = [];
+  const melee: Square[] = [];
+  const fire: Square[] = [];
 
-  // Quiet moves: rook-like travel along the current rank or file. The first
-  // occupied square stops the ray, whether it holds a friend or an enemy.
+  // Quiet moves: exactly one step orthogonally into an empty square.
   for (const [stepFile, stepRank] of ORTHOGONAL_STEPS) {
-    for (let distance = 1; ; distance += 1) {
-      const next = squareAt(file + stepFile * distance, rank + stepRank * distance);
-      if (!next) break;
-      const occupant = occupied.get(next);
-      if (occupant) break;
-      moves.push(next);
-    }
+    const next = squareAt(file + stepFile, rank + stepRank);
+    if (next && !occupied.has(next)) moves.push(next);
   }
 
-  // Captures: exactly one square, in each of the eight adjacent directions.
-  for (const [stepFile, stepRank] of CAPTURE_STEPS) {
+  // Melee: one step diagonally onto an enemy.
+  for (const [stepFile, stepRank] of DIAGONAL_STEPS) {
     const next = squareAt(file + stepFile, rank + stepRank);
     if (!next) continue;
     const target = occupied.get(next);
-    if (target && target.side !== piece.side) moves.push(next);
+    if (target && target.side !== piece.side) melee.push(next);
   }
 
-  return moves;
-}
-
-/** Chessground's `movable.dests` for the side whose turn it is. */
-export function legalDestinations(position: Position): Map<Square, Square[]> {
-  const destinations = new Map<Square, Square[]>();
-  if (position.winner !== null) return destinations;
-
-  for (const piece of position.pieces) {
-    if (piece.side !== position.turn) continue;
-    const moves = legalMovesFrom(position, piece.square);
-    if (moves.length > 0) destinations.set(piece.square, moves);
+  // Fire: only while loaded; the first piece in each orthogonal ray blocks
+  // anything behind it. A friendly first piece blocks the shot and is not a target.
+  if (piece.ammo) {
+    for (const [stepFile, stepRank] of ORTHOGONAL_STEPS) {
+      for (let distance = 1; distance <= FIRE_RANGE; distance += 1) {
+        const next = squareAt(file + stepFile * distance, rank + stepRank * distance);
+        if (!next) break;
+        const target = occupied.get(next);
+        if (!target) continue;
+        if (target.side !== piece.side) fire.push(next);
+        break;
+      }
+    }
   }
-  return destinations;
+
+  return { moves, melee, fire, reload: !piece.ammo };
 }
 
-/**
- * Returns the next immutable position, or null if the requested move is not
- * legal. A legal destination occupied by an enemy is a capture; the enemy is
- * removed before checking whether either side has run out of infantry.
- */
-export function applyMove(position: Position, from: Square, to: Square): Position | null {
-  if (!legalMovesFrom(position, from).includes(to)) return null;
+/** Resolve a click/drop target into one concrete action, or null when illegal. */
+export function actionForTarget(position: Position, from: Square, to: Square): Action | null {
+  const actions = legalActionsFrom(position, from);
+  if (!actions.reload && actions.moves.length === 0 && actions.melee.length === 0 && actions.fire.length === 0) {
+    return null;
+  }
+  if (to === from) return actions.reload ? { kind: 'reload', from } : null;
+  if (actions.moves.includes(to)) return { kind: 'move', from, to };
+  if (actions.fire.includes(to)) return { kind: 'fire', from, to };
+  if (actions.melee.includes(to)) return { kind: 'melee', from, to };
+  return null;
+}
 
-  const mover = pieceAt(position, from);
-  if (!mover) return null;
+function rollSucceeds(chance: number, rng: RandomSource): boolean {
+  if (!(chance > 0)) return false;
+  if (chance >= 1) return true;
+  return rng() < chance;
+}
 
-  const pieces = position.pieces
-    .filter((piece) => piece.square !== from && piece.square !== to);
-  pieces.push({ side: mover.side, square: to, resistance: mover.resistance });
-
-  const nextSide = otherSide(mover.side);
-  const opponentRemains = pieces.some((piece) => piece.side === nextSide);
+function finishAction(
+  pieces: LineInfantry[],
+  actedSide: Side,
+  lastMove: readonly [Square, Square],
+): Position {
+  const whiteAlive = pieces.some((piece) => piece.side === 'w');
+  const blackAlive = pieces.some((piece) => piece.side === 'b');
+  let winner: Side | null = null;
+  if (whiteAlive && !blackAlive) winner = 'w';
+  else if (blackAlive && !whiteAlive) winner = 'b';
 
   return {
     pieces,
-    turn: nextSide,
-    lastMove: [from, to],
-    winner: opponentRemains ? null : mover.side,
+    turn: otherSide(actedSide),
+    lastMove,
+    winner,
   };
 }
 
 /**
- * A conventional FEN for Chessground. Line infantry are shown through the
- * standard pawn role (`P` / `p`); the view replaces that artwork with the
- * licensed line-infantry sprites.
+ * Apply one already-chosen action and resolve any randomness immediately.
+ * Returns null when the action is not legal for the current position. The
+ * caller supplies `rng` so combat outcomes can be made deterministic in tests.
  */
-export function toFen(position: Position): string {
-  const board = new Map(position.pieces.map((piece) => [piece.square, piece] as const));
-  const rows: string[] = [];
+export function attemptAction(
+  position: Position,
+  action: Action,
+  rng: RandomSource = Math.random,
+): ActionResult | null {
+  const actions = legalActionsFrom(position, action.from);
+  const mover = pieceAt(position, action.from);
+  if (!mover || mover.side !== position.turn) return null;
 
-  for (let rank = 7; rank >= 0; rank -= 1) {
-    let row = '';
-    let empty = 0;
-    for (let file = 0; file < 8; file += 1) {
-      const square = squareAt(file, rank);
-      const piece = square ? board.get(square) : undefined;
-      if (!piece) {
-        empty += 1;
-        continue;
-      }
-      if (empty > 0) {
-        row += String(empty);
-        empty = 0;
-      }
-      row += piece.side === 'w' ? 'P' : 'p';
-    }
-    if (empty > 0) row += String(empty);
-    rows.push(row);
+  if (action.kind === 'move') {
+    if (!actions.moves.includes(action.to)) return null;
+    const pieces = position.pieces.map((piece) =>
+      piece.id === mover.id ? { ...piece, square: action.to } : { ...piece },
+    );
+    return {
+      position: finishAction(pieces, mover.side, [action.from, action.to]),
+      event: { kind: 'move', pieceId: mover.id, from: action.from, to: action.to },
+    };
   }
 
-  return `${rows.join('/')} ${position.turn} - - 0 1`;
+  if (action.kind === 'reload') {
+    if (!actions.reload) return null;
+    const pieces = position.pieces.map((piece) =>
+      piece.id === mover.id ? { ...piece, ammo: true } : { ...piece },
+    );
+    return {
+      position: finishAction(pieces, mover.side, [action.from, action.from]),
+      event: { kind: 'reload', pieceId: mover.id, from: action.from },
+    };
+  }
+
+  if (action.kind === 'fire') {
+    if (!actions.fire.includes(action.to)) return null;
+    const target = pieceAt(position, action.to);
+    if (!target) return null;
+    const fromCoordinates = coordinatesOf(action.from);
+    const targetCoordinates = coordinatesOf(action.to);
+    if (!fromCoordinates || !targetCoordinates) return null;
+    const distance = Math.abs(fromCoordinates[0] - targetCoordinates[0]) + Math.abs(fromCoordinates[1] - targetCoordinates[1]);
+    if (distance < 1 || distance > FIRE_RANGE) return null;
+
+    const strength = FIRE_STRENGTHS[distance - 1];
+    const killChance = attackKillChance(strength, target.resistance);
+    const targetDestroyed = rollSucceeds(killChance, rng);
+    const pieces = position.pieces
+      .filter((piece) => !(targetDestroyed && piece.id === target.id))
+      .map((piece) =>
+        piece.id === mover.id ? { ...piece, ammo: false } : { ...piece },
+      );
+
+    return {
+      position: finishAction(pieces, mover.side, [action.from, action.to]),
+      event: {
+        kind: 'fire',
+        pieceId: mover.id,
+        from: action.from,
+        to: action.to,
+        targetId: target.id,
+        targetSide: target.side,
+        distance,
+        strength,
+        killChance,
+        targetDestroyed,
+      },
+    };
+  }
+
+  // Melee: A (the target) is resolved first. Only if A survives does B risk
+  // the counter-attack; a dead A never gets to strike back.
+  if (!actions.melee.includes(action.to)) return null;
+  const target = pieceAt(position, action.to);
+  if (!target) return null;
+
+  const targetKillChance = attackKillChance(MELEE_STRENGTH, target.resistance);
+  const targetDestroyed = rollSucceeds(targetKillChance, rng);
+  const counterKillChance = meleeCounterKillChance(target.resistance, mover.resistance);
+  const attackerDestroyed = !targetDestroyed && rollSucceeds(counterKillChance, rng);
+
+  let pieces: LineInfantry[];
+  if (targetDestroyed) {
+    pieces = position.pieces
+      .filter((piece) => piece.id !== target.id)
+      .map((piece) =>
+        piece.id === mover.id ? { ...piece, square: action.to } : { ...piece },
+      );
+  } else if (attackerDestroyed) {
+    pieces = position.pieces
+      .filter((piece) => piece.id !== mover.id)
+      .map((piece) => ({ ...piece }));
+  } else {
+    pieces = position.pieces.map((piece) => ({ ...piece }));
+  }
+
+  return {
+    position: finishAction(pieces, mover.side, [action.from, action.to]),
+    event: {
+      kind: 'melee',
+      pieceId: mover.id,
+      from: action.from,
+      to: action.to,
+      targetId: target.id,
+      targetSide: target.side,
+      strength: MELEE_STRENGTH,
+      targetKillChance,
+      counterKillChance,
+      targetDestroyed,
+      attackerDestroyed,
+    },
+  };
 }
