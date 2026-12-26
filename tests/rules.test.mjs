@@ -49,18 +49,19 @@ function sequence(...values) {
   };
 }
 
-describe('16×16 initial position and geometry', () => {
-  test('uses files a–p, ranks 1–16, and keeps White at e2 and Black unloaded at e7', () => {
-    assert.equal(BOARD_SIZE, 16);
-    assert.equal(FILES, 'abcdefghijklmnop');
+describe('8×8 initial position and geometry', () => {
+  test('uses files a–h, ranks 1–8, and opens with White e2 against unloaded Black e7', () => {
+    assert.equal(BOARD_SIZE, 8);
+    assert.equal(FILES, 'abcdefgh');
     assert.equal(squareAt(0, 0), 'a1');
-    assert.equal(squareAt(15, 15), 'p16');
-    assert.equal(squareAt(16, 0), null);
+    assert.equal(squareAt(7, 7), 'h8');
+    assert.equal(squareAt(8, 0), null);
     assert.equal(squareAt(0, -1), null);
     assert.equal(squareAt(0.5, 0), null);
-    assert.deepEqual(coordinatesOf('p16'), [15, 15]);
-    assert.equal(coordinatesOf('q1'), null);
-    assert.equal(coordinatesOf('a17'), null);
+    assert.deepEqual(coordinatesOf('h8'), [7, 7]);
+    assert.deepEqual(coordinatesOf('a1'), [0, 0]);
+    assert.equal(coordinatesOf('i1'), null);
+    assert.equal(coordinatesOf('a9'), null);
     assert.equal(coordinatesOf('a0'), null);
     assert.equal(coordinatesOf('a1x'), null);
 
@@ -86,44 +87,41 @@ describe('16×16 initial position and geometry', () => {
     });
     assert.equal(actionForTarget(position, 'e2', 'e2')?.kind, 'reload');
     assert.equal(actionForTarget(position, 'e1', 'e2'), null, 'Black is not selectable on White’s turn');
-    assert.deepEqual(
-      { ...legalActionsFrom(position, 'e7'), moves: [], melee: [], fire: [], reload: false },
-      { moves: [], melee: [], fire: [], reload: false },
-    );
+    assert.deepEqual(legalActionsFrom(position, 'e7'), { moves: [], melee: [], fire: [], reload: false });
   });
 });
 
 describe('movement: exactly one empty square orthogonally', () => {
   test('does not slide two squares or move diagonally', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8' },
-      { side: 'b', square: 'h16' },
+      { side: 'w', square: 'd4' },
+      { side: 'b', square: 'h8' },
     ]);
-    assert.deepEqual(legalActionsFrom(position, 'd8').moves, ['d9', 'd7', 'c8', 'e8']);
-    for (const to of ['d10', 'd6', 'e9', 'c7', 'f8']) {
-      assert.equal(actionForTarget(position, 'd8', to), null, `d8→${to} must be rejected`);
+    assert.deepEqual(legalActionsFrom(position, 'd4').moves, ['d5', 'd3', 'c4', 'e4']);
+    for (const to of ['d6', 'd2', 'e5', 'c5', 'f4']) {
+      assert.equal(actionForTarget(position, 'd4', to), null, `d4→${to} must be rejected`);
     }
-    assert.deepEqual(actionForTarget(position, 'd8', 'd8'), { kind: 'reload', from: 'd8' });
+    assert.deepEqual(actionForTarget(position, 'd4', 'd4'), { kind: 'reload', from: 'd4' });
   });
 
   test('edge squares only expose in-bounds steps', () => {
     const position = positionWith([
       { side: 'w', square: 'a1' },
-      { side: 'b', square: 'p16' },
+      { side: 'b', square: 'h8' },
     ]);
     assert.deepEqual(legalActionsFrom(position, 'a1').moves, ['a2', 'b1']);
   });
 
   test('friendly and enemy pieces both block an orthogonal quiet step', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8' },
-      { side: 'w', square: 'd9' },
-      { side: 'b', square: 'e8' },
+      { side: 'w', square: 'd4' },
+      { side: 'w', square: 'd5' },
+      { side: 'b', square: 'e4' },
     ]);
-    const actions = legalActionsFrom(position, 'd8');
-    assert.deepEqual(actions.moves, ['d7', 'c8']);
-    assert.ok(!actions.moves.includes('d9'));
-    assert.ok(!actions.moves.includes('e8'));
+    const actions = legalActionsFrom(position, 'd4');
+    assert.deepEqual(actions.moves, ['d3', 'c4']);
+    assert.ok(!actions.moves.includes('d5'));
+    assert.ok(!actions.moves.includes('e4'));
     assert.deepEqual(actions.melee, [], 'an orthogonal enemy is not a diagonal melee target');
     assert.deepEqual(actions.fire, [], 'unloaded infantry cannot shoot an adjacent enemy');
   });
@@ -185,18 +183,18 @@ describe('ranged fire: orthogonal ray, five squares, first piece only', () => {
   for (const [index, strength] of strengths.entries()) {
     const distance = index + 1;
     test(`distance ${distance} uses strength ${strength} and the stated kill chance`, () => {
-      const targetSquare = `${String.fromCharCode('d'.charCodeAt(0) + distance)}8`;
+      const targetSquare = `${String.fromCharCode('a'.charCodeAt(0) + distance)}8`;
       const position = positionWith([
-        { side: 'w', square: 'd8', ammo: true },
+        { side: 'w', square: 'a8', ammo: true },
         { side: 'b', square: targetSquare },
       ]);
-      const actions = legalActionsFrom(position, 'd8');
+      const actions = legalActionsFrom(position, 'a8');
       assert.deepEqual(actions.fire, [targetSquare]);
-      assert.deepEqual(actions.moves, distance === 1 ? ['d9', 'd7', 'c8'] : ['d9', 'd7', 'c8', 'e8']);
+      assert.deepEqual(actions.moves, distance === 1 ? ['a7'] : ['a7', 'b8']);
 
       const chance = attackKillChance(strength, 20);
       const killRoll = Math.max(0, chance - 0.001);
-      const hit = attemptAction(position, { kind: 'fire', from: 'd8', to: targetSquare }, sequence(killRoll));
+      const hit = attemptAction(position, { kind: 'fire', from: 'a8', to: targetSquare }, sequence(killRoll));
       assert.ok(hit);
       assert.equal(hit.event.kind, 'fire');
       assert.equal(hit.event.distance, distance);
@@ -205,7 +203,7 @@ describe('ranged fire: orthogonal ray, five squares, first piece only', () => {
       assert.equal(hit.event.targetDestroyed, chance > 0);
       assert.equal(hit.position.pieces[0].ammo, false, 'firing consumes the shooter’s ammunition');
       assert.equal(hit.position.turn, 'b');
-      assert.deepEqual(hit.position.lastMove, ['d8', targetSquare]);
+      assert.deepEqual(hit.position.lastMove, ['a8', targetSquare]);
       if (chance > 0) {
         assert.equal(pieceAt(hit.position, targetSquare), undefined, 'the target is removed on a successful resistance roll');
         assert.equal(hit.position.pieces.length, 1);
@@ -217,16 +215,16 @@ describe('ranged fire: orthogonal ray, five squares, first piece only', () => {
       }
 
       if (chance > 0) {
-        const miss = attemptAction(position, { kind: 'fire', from: 'd8', to: targetSquare }, sequence(chance));
+        const miss = attemptAction(position, { kind: 'fire', from: 'a8', to: targetSquare }, sequence(chance));
         assert.ok(miss);
         assert.equal(miss.event.targetDestroyed, false, 'roll equal to chance is a miss');
         assert.equal(miss.position.pieces.length, 2);
         assert.equal(miss.position.pieces.find((piece) => piece.side === 'b')?.square, targetSquare);
         assert.equal(miss.position.pieces.find((piece) => piece.side === 'w')?.ammo, false);
         assert.equal(miss.position.winner, null);
-        assert.deepEqual(miss.position.lastMove, ['d8', targetSquare]);
+        assert.deepEqual(miss.position.lastMove, ['a8', targetSquare]);
       } else {
-        const guaranteedMiss = attemptAction(position, { kind: 'fire', from: 'd8', to: targetSquare }, sequence());
+        const guaranteedMiss = attemptAction(position, { kind: 'fire', from: 'a8', to: targetSquare }, sequence());
         assert.ok(guaranteedMiss);
         assert.equal(guaranteedMiss.event.targetDestroyed, false);
         assert.equal(guaranteedMiss.event.killChance, 0);
@@ -236,74 +234,74 @@ describe('ranged fire: orthogonal ray, five squares, first piece only', () => {
 
   test('a piece beyond five squares is out of range', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'b', square: 'j8' },
+      { side: 'w', square: 'a8', ammo: true },
+      { side: 'b', square: 'g8' },
     ]);
-    assert.deepEqual(legalActionsFrom(position, 'd8').fire, []);
-    assert.equal(attemptAction(position, { kind: 'fire', from: 'd8', to: 'j8' }, sequence()), null);
+    assert.deepEqual(legalActionsFrom(position, 'a8').fire, []);
+    assert.equal(attemptAction(position, { kind: 'fire', from: 'a8', to: 'g8' }, sequence()), null);
   });
 
   test('the first piece blocks every farther piece in that direction', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'b', square: 'f8' },
-      { side: 'b', square: 'g8' },
+      { side: 'w', square: 'a8', ammo: true },
+      { side: 'b', square: 'c8' },
+      { side: 'b', square: 'd8' },
     ]);
-    const actions = legalActionsFrom(position, 'd8');
-    assert.deepEqual(actions.fire, ['f8']);
-    assert.equal(actionForTarget(position, 'd8', 'g8'), null, 'the farther enemy cannot be selected through the first');
+    const actions = legalActionsFrom(position, 'a8');
+    assert.deepEqual(actions.fire, ['c8']);
+    assert.equal(actionForTarget(position, 'a8', 'd8'), null, 'the farther enemy cannot be selected through the first');
   });
 
   test('a friendly first piece blocks the ray and is never a target', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'w', square: 'f8' },
-      { side: 'b', square: 'g8' },
+      { side: 'w', square: 'a8', ammo: true },
+      { side: 'w', square: 'c8' },
+      { side: 'b', square: 'd8' },
     ]);
-    assert.deepEqual(legalActionsFrom(position, 'd8').fire, []);
+    assert.deepEqual(legalActionsFrom(position, 'a8').fire, []);
   });
 
   test('all four orthogonal directions are selectable and consume the turn', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', ammo: true },
-      { side: 'b', square: 'h13' },
-      { side: 'b', square: 'h3' },
-      { side: 'b', square: 'c8' },
-      { side: 'b', square: 'm8' },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'b', square: 'd7' },
+      { side: 'b', square: 'd1' },
+      { side: 'b', square: 'a4' },
+      { side: 'b', square: 'g4' },
     ], 'w');
-    assert.deepEqual([...legalActionsFrom(position, 'h8').fire].sort(), ['c8', 'h13', 'h3', 'm8'].sort());
-    for (const target of ['h13', 'h3', 'c8', 'm8']) {
-      const result = attemptAction(position, { kind: 'fire', from: 'h8', to: target }, () => 0.999);
-      assert.ok(result, `h8→${target} should fire`);
+    assert.deepEqual([...legalActionsFrom(position, 'd4').fire].sort(), ['a4', 'd1', 'd7', 'g4'].sort());
+    for (const target of ['d7', 'd1', 'a4', 'g4']) {
+      const result = attemptAction(position, { kind: 'fire', from: 'd4', to: target }, () => 0.999);
+      assert.ok(result, `d4→${target} should fire`);
       assert.equal(result.position.turn, 'b');
       assert.equal(result.position.winner, null);
-      assert.equal(pieceAt(result.position, 'h8')?.ammo, false);
+      assert.equal(pieceAt(result.position, 'd4')?.ammo, false);
     }
   });
 
   test('a loaded infantry cannot fire without ammunition and a shot cannot target a friendly piece', () => {
     const unloaded = positionWith([
-      { side: 'w', square: 'd8', ammo: false },
-      { side: 'b', square: 'e8' },
+      { side: 'w', square: 'd4', ammo: false },
+      { side: 'b', square: 'e4' },
     ]);
-    assert.deepEqual(legalActionsFrom(unloaded, 'd8').fire, []);
-    assert.equal(attemptAction(unloaded, { kind: 'fire', from: 'd8', to: 'e8' }, sequence()), null);
+    assert.deepEqual(legalActionsFrom(unloaded, 'd4').fire, []);
+    assert.equal(attemptAction(unloaded, { kind: 'fire', from: 'd4', to: 'e4' }, sequence()), null);
 
     const loaded = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'w', square: 'e8' },
-      { side: 'b', square: 'p16' },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'w', square: 'e4' },
+      { side: 'b', square: 'h8' },
     ]);
-    assert.deepEqual(legalActionsFrom(loaded, 'd8').fire, []);
-    assert.equal(attemptAction(loaded, { kind: 'fire', from: 'd8', to: 'e8' }, sequence()), null);
+    assert.deepEqual(legalActionsFrom(loaded, 'd4').fire, []);
+    assert.equal(attemptAction(loaded, { kind: 'fire', from: 'd4', to: 'e4' }, sequence()), null);
   });
 
-  test('the target’s resistance changes the chance: a strong shot cannot exceed probability 1', () => {
+  test('the target’s resistance changes the chance: a resistance-0 target has 0.85 kill chance at range 1', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'b', square: 'e8', resistance: 0 },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'b', square: 'e4', resistance: 0 },
     ]);
-    const result = attemptAction(position, { kind: 'fire', from: 'd8', to: 'e8' }, sequence(0.849));
+    const result = attemptAction(position, { kind: 'fire', from: 'd4', to: 'e4' }, sequence(0.849));
     assert.ok(result);
     assert.equal(result.event.killChance, 0.85);
     assert.equal(result.event.targetDestroyed, true, 'a roll below 0.85 destroys a resistance-0 target');
@@ -313,43 +311,42 @@ describe('ranged fire: orthogonal ray, five squares, first piece only', () => {
 describe('melee: diagonal neighbour, strength 90, primary strike then counter-attack', () => {
   test('only enemy pieces on the four adjacent diagonals are melee targets', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', ammo: true },
-      { side: 'b', square: 'g9' },
-      { side: 'b', square: 'i9' },
-      { side: 'b', square: 'g7' },
-      { side: 'b', square: 'i7' },
-      { side: 'b', square: 'j10' },
-      { side: 'b', square: 'h9' },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'b', square: 'c5' },
+      { side: 'b', square: 'e5' },
+      { side: 'b', square: 'c3' },
+      { side: 'b', square: 'e3' },
+      { side: 'b', square: 'f6' },
+      { side: 'b', square: 'd5' },
     ]);
-    const actions = legalActionsFrom(position, 'h8');
-    assert.deepEqual([...actions.melee].sort(), ['g7', 'g9', 'i7', 'i9'].sort());
-    assert.ok(!actions.melee.includes('h9'), 'orthogonal pieces are never melee targets');
-    assert.ok(!actions.melee.includes('j10'), 'diagonal melee cannot reach two squares');
-    assert.ok(!actions.melee.includes('j9'), 'orthogonal moves never slide two squares');
-    // Orthogonal enemies are blocked off from quiet movement; with ammo they
-    // can instead be shot along their ray.
-    assert.ok(actions.fire.includes('h9'));
-    assert.deepEqual(actions.moves, ['h7', 'g8', 'i8']);
+    const actions = legalActionsFrom(position, 'd4');
+    assert.deepEqual([...actions.melee].sort(), ['c3', 'c5', 'e3', 'e5'].sort());
+    assert.ok(!actions.melee.includes('d5'), 'orthogonal pieces are never melee targets');
+    assert.ok(!actions.melee.includes('f6'), 'diagonal melee cannot reach two squares');
+    // The orthogonal enemy blocks the quiet step north; with ammo it can
+    // instead be shot along that ray.
+    assert.ok(actions.fire.includes('d5'));
+    assert.deepEqual(actions.moves, ['d3', 'c4', 'e4']);
   });
 
   test('if A is destroyed, B advances to A’s square and no counter-attack is rolled', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', ammo: true, resistance: 20 },
-      { side: 'b', square: 'g9', resistance: 20 },
+      { side: 'w', square: 'd4', ammo: true, resistance: 20 },
+      { side: 'b', square: 'c5', resistance: 20 },
     ]);
     let calls = 0;
     const rng = () => {
       calls += 1;
       return 0.699;
     };
-    const result = attemptAction(position, { kind: 'melee', from: 'h8', to: 'g9' }, rng);
+    const result = attemptAction(position, { kind: 'melee', from: 'd4', to: 'c5' }, rng);
     assert.ok(result);
     assert.equal(calls, 1, 'only the primary strike roll is needed');
     assert.deepEqual(result.event, {
       kind: 'melee',
       pieceId: 'w0',
-      from: 'h8',
-      to: 'g9',
+      from: 'd4',
+      to: 'c5',
       targetId: 'b0',
       targetSide: 'b',
       strength: MELEE_STRENGTH,
@@ -359,22 +356,22 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
       attackerDestroyed: false,
     });
     assert.deepEqual(result.position.pieces, [
-      { id: 'w0', side: 'w', square: 'g9', resistance: 20, ammo: true },
+      { id: 'w0', side: 'w', square: 'c5', resistance: 20, ammo: true },
     ]);
     assert.equal(result.position.turn, 'b');
-    assert.deepEqual(result.position.lastMove, ['h8', 'g9']);
+    assert.deepEqual(result.position.lastMove, ['d4', 'c5']);
     assert.equal(result.position.winner, 'w');
   });
 
   test('a roll equal to 0.7 leaves A alive; with equal resistances B also survives on a 0 counter chance', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', resistance: 20, ammo: false },
-      { side: 'b', square: 'g9', resistance: 20, ammo: true },
+      { side: 'w', square: 'd4', resistance: 20, ammo: false },
+      { side: 'b', square: 'c5', resistance: 20, ammo: true },
     ], 'b');
     let calls = 0;
     const result = attemptAction(
       position,
-      { kind: 'melee', from: 'g9', to: 'h8' },
+      { kind: 'melee', from: 'c5', to: 'd4' },
       () => {
         calls += 1;
         return 0.7;
@@ -387,23 +384,23 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
     assert.equal(result.event.targetKillChance, 0.7);
     assert.equal(result.event.counterKillChance, 0);
     assert.deepEqual(result.position.pieces, [
-      { id: 'w0', side: 'w', square: 'h8', resistance: 20, ammo: false },
-      { id: 'b0', side: 'b', square: 'g9', resistance: 20, ammo: true },
+      { id: 'w0', side: 'w', square: 'd4', resistance: 20, ammo: false },
+      { id: 'b0', side: 'b', square: 'c5', resistance: 20, ammo: true },
     ]);
     assert.equal(result.position.turn, 'w');
-    assert.deepEqual(result.position.lastMove, ['g9', 'h8']);
+    assert.deepEqual(result.position.lastMove, ['c5', 'd4']);
     assert.equal(result.position.winner, null);
   });
 
   test('if A survives with Y − Z ≥ 1, B is certainly destroyed — raw difference, no /100', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', resistance: 21 },
-      { side: 'b', square: 'g9', resistance: 20, ammo: true },
+      { side: 'w', square: 'd4', resistance: 21 },
+      { side: 'b', square: 'c5', resistance: 20, ammo: true },
     ], 'b');
     let calls = 0;
     const result = attemptAction(
       position,
-      { kind: 'melee', from: 'g9', to: 'h8' },
+      { kind: 'melee', from: 'c5', to: 'd4' },
       () => {
         calls += 1;
         return 0.7; // A's kill chance is 0.69, so A survives.
@@ -416,22 +413,22 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
     assert.equal(result.event.targetKillChance, 0.69);
     assert.equal(result.event.counterKillChance, 1);
     assert.deepEqual(result.position.pieces, [
-      { id: 'w0', side: 'w', square: 'h8', resistance: 21, ammo: false },
+      { id: 'w0', side: 'w', square: 'd4', resistance: 21, ammo: false },
     ]);
     assert.equal(result.position.turn, 'w');
     assert.equal(result.position.winner, 'w');
-    assert.deepEqual(result.position.lastMove, ['g9', 'h8']);
+    assert.deepEqual(result.position.lastMove, ['c5', 'd4']);
   });
 
   test('a fractional Y − Z counter chance uses one roll after A survives', () => {
     const position = positionWith([
-      { id: 'defender', side: 'w', square: 'h8', resistance: 20.5 },
-      { id: 'attacker', side: 'b', square: 'g9', resistance: 20, ammo: false },
+      { id: 'defender', side: 'w', square: 'd4', resistance: 20.5 },
+      { id: 'attacker', side: 'b', square: 'c5', resistance: 20, ammo: false },
     ], 'b');
     assert.ok(Math.abs(attackKillChance(90, 20.5) - 0.695) < 1e-12);
     const counterKilled = attemptAction(
       position,
-      { kind: 'melee', from: 'g9', to: 'h8' },
+      { kind: 'melee', from: 'c5', to: 'd4' },
       sequence(0.7, 0.499),
     );
     assert.ok(counterKilled);
@@ -443,7 +440,7 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
 
     const bothAlive = attemptAction(
       position,
-      { kind: 'melee', from: 'g9', to: 'h8' },
+      { kind: 'melee', from: 'c5', to: 'd4' },
       sequence(0.7, 0.5),
     );
     assert.ok(bothAlive);
@@ -454,11 +451,11 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
 
   test('higher attacker resistance Z yields a negative Y − Z, clamped to zero', () => {
     const position = positionWith([
-      { side: 'w', square: 'h8', resistance: 20 },
-      { side: 'b', square: 'g9', resistance: 25 },
+      { side: 'w', square: 'd4', resistance: 20 },
+      { side: 'b', square: 'c5', resistance: 25 },
     ], 'b');
     assert.equal(meleeCounterKillChance(20, 25), 0);
-    const result = attemptAction(position, { kind: 'melee', from: 'g9', to: 'h8' }, sequence(0.7));
+    const result = attemptAction(position, { kind: 'melee', from: 'c5', to: 'd4' }, sequence(0.7));
     assert.ok(result);
     assert.equal(result.event.targetDestroyed, false);
     assert.equal(result.event.attackerDestroyed, false);
@@ -467,16 +464,16 @@ describe('melee: diagonal neighbour, strength 90, primary strike then counter-at
 
   test('Black uses the same movement, melee and counter-attack rules', () => {
     const position = positionWith([
-      { side: 'w', square: 'g9', resistance: 30 },
-      { side: 'b', square: 'h8', resistance: 20 },
+      { side: 'w', square: 'c5', resistance: 30 },
+      { side: 'b', square: 'd4', resistance: 20 },
     ], 'b');
-    const result = attemptAction(position, { kind: 'melee', from: 'h8', to: 'g9' }, () => 0);
+    const result = attemptAction(position, { kind: 'melee', from: 'd4', to: 'c5' }, () => 0);
     assert.ok(result);
     assert.equal(result.event.strength, 90);
     assert.equal(result.event.targetDestroyed, true);
     assert.equal(result.position.winner, 'b');
     assert.deepEqual(result.position.pieces, [
-      { id: 'b0', side: 'b', square: 'g9', resistance: 20, ammo: false },
+      { id: 'b0', side: 'b', square: 'c5', resistance: 20, ammo: false },
     ]);
   });
 });
@@ -505,16 +502,16 @@ describe('reload, turn order and rejected intents', () => {
 
   test('the opponent cannot act on the waiting side’s pieces', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'b', square: 'e8' },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'b', square: 'e4' },
     ], 'w');
     for (const piece of position.pieces) {
       if (piece.side === 'w') continue;
       for (const action of [
-        { kind: 'move', from: piece.square, to: 'f8' },
+        { kind: 'move', from: piece.square, to: 'e5' },
         { kind: 'reload', from: piece.square },
-        { kind: 'fire', from: piece.square, to: 'd8' },
-        { kind: 'melee', from: piece.square, to: 'd7' },
+        { kind: 'fire', from: piece.square, to: 'd4' },
+        { kind: 'melee', from: piece.square, to: 'd5' },
       ]) {
         assert.equal(attemptAction(position, action, sequence()), null, `${action.kind} by waiting side must fail`);
       }
@@ -544,24 +541,24 @@ describe('reload, turn order and rejected intents', () => {
 
   test('attemptAction rejects a mismatched action kind even when the target is listed elsewhere', () => {
     const position = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
-      { side: 'b', square: 'e8' },
-      { side: 'b', square: 'e9' },
+      { side: 'w', square: 'd4', ammo: true },
+      { side: 'b', square: 'e4' },
+      { side: 'b', square: 'e5' },
     ]);
-    assert.equal(attemptAction(position, { kind: 'move', from: 'd8', to: 'e8' }, sequence()), null);
-    assert.equal(attemptAction(position, { kind: 'melee', from: 'd8', to: 'e8' }, sequence()), null);
-    assert.equal(attemptAction(position, { kind: 'fire', from: 'd8', to: 'e9' }, sequence()), null);
-    assert.equal(attemptAction(position, { kind: 'move', from: 'd8', to: 'e9' }, sequence()), null);
+    assert.equal(attemptAction(position, { kind: 'move', from: 'd4', to: 'e4' }, sequence()), null);
+    assert.equal(attemptAction(position, { kind: 'melee', from: 'd4', to: 'e4' }, sequence()), null);
+    assert.equal(attemptAction(position, { kind: 'fire', from: 'd4', to: 'e5' }, sequence()), null);
+    assert.equal(attemptAction(position, { kind: 'move', from: 'd4', to: 'e5' }, sequence()), null);
   });
 
   test('a finished game has no destinations and rejects every later action', () => {
     const finished = positionWith([
-      { side: 'w', square: 'd8', ammo: true },
+      { side: 'w', square: 'd4', ammo: true },
     ], 'b', 'w');
-    assert.deepEqual(legalActionsFrom(finished, 'd8'), { moves: [], melee: [], fire: [], reload: false });
-    assert.equal(actionForTarget(finished, 'd8', 'd9'), null);
-    assert.equal(actionForTarget(finished, 'd8', 'd8'), null);
-    assert.equal(attemptAction(finished, { kind: 'move', from: 'd8', to: 'd9' }, sequence()), null);
-    assert.equal(attemptAction(finished, { kind: 'reload', from: 'd8' }, sequence()), null);
+    assert.deepEqual(legalActionsFrom(finished, 'd4'), { moves: [], melee: [], fire: [], reload: false });
+    assert.equal(actionForTarget(finished, 'd4', 'd5'), null);
+    assert.equal(actionForTarget(finished, 'd4', 'd4'), null);
+    assert.equal(attemptAction(finished, { kind: 'move', from: 'd4', to: 'd5' }, sequence()), null);
+    assert.equal(attemptAction(finished, { kind: 'reload', from: 'd4' }, sequence()), null);
   });
 });

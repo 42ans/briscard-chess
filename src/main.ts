@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Interaction wiring adapted from 42ans chess's main.ts with permission noted
-// in the README. Briscard's 16×16 board, probabilistic combat, ammunition,
+// in the README. Briscard's 8×8 board, probabilistic combat, ammunition,
 // reload gesture and independent musket animation replace the 8×8 Chessground
 // integration that this demo started with.
 
@@ -28,7 +28,7 @@ import {
 } from './rules';
 
 const SIDE_NAMES: Record<Side, string> = { w: '白方', b: '黑方' };
-const ACTION_SYNC_MS = 900;
+const ACTION_SYNC_MS = 1200;
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -82,7 +82,7 @@ function keepResistanceInSync(duration = MOVE_DURATION_MS + 180): void {
 
 function updateBoardLabel(): void {
   const rules =
-    '拖动空白处或滑动可以平移棋盘视角。可点击或拖动己方线列步兵：向上、下、左、右移动一格，或向左上、右上、左下、右下相邻的敌子发起近战。有弹药时可向上下左右五格内路径上的首个敌子开火；没有弹药时，先选中棋子，再点击棋子本身装弹。键盘可用方向键移动焦点，回车或空格执行选择、移动、攻击或装弹，Esc取消选择。';
+    '可点击或拖动己方线列步兵：向上、下、左、右移动一格，或向左上、右上、左下、右下相邻的敌子发起近战。有弹药时可向上下左右五格内路径上的首个敌子开火；没有弹药时，先选中棋子，再点击棋子本身装弹。键盘可用方向键移动焦点，回车或空格执行选择、移动、攻击或装弹，Esc取消选择。';
   const pieces = position.pieces
     .map(
       (piece) =>
@@ -141,7 +141,6 @@ function preferredKeyboardSquare(): Square {
 function showKeyboardCursor(square: Square): void {
   keyboardCursor = square;
   boardView.setKeyboardCursor(square);
-  boardView.revealSquare(square);
 }
 
 const boardFrameEl = boardEl.closest<HTMLElement>('.board-frame');
@@ -289,7 +288,7 @@ function fitBoardToSquareGrid(): void {
   if (!(size > 0)) return;
   frame.style.width = `${size}px`;
   frame.style.height = `${size}px`;
-  boardView.setViewportSize(size, size);
+  boardView.setViewportSize(size);
   boardView.setState({
     selected,
     actions: actionsForSelection(),

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Adapted from 42ans chess's src/board-geometry.ts, used with the permission
-// recorded in the project README. Briscard's board is 16×16, but it is viewed
-// through an 8×8-square window at the original square size. Pointer mapping
-// therefore uses sixteen bands across the pannable world, while the visible
-// frame is still snapped to whole eight-device-pixel bands so each square has
-// exactly the same device-pixel size as in the original 8×8 demo.
+// recorded in the project README. Briscard is back to a fixed 8×8 board at the
+// original square size, so pointer mapping uses eight equal bands and the
+// frame stays snapped to whole eight-device-pixel bands.
 
-export const BOARD_SIDE = 16;
-const FILES = 'abcdefghijklmnop';
+export const BOARD_SIDE = 8;
+const FILES = 'abcdefgh';
 
 export interface PointerBoardBounds {
   readonly left: number;
@@ -52,9 +50,8 @@ export function squareAtClientPoint(
 
 /**
  * Largest CSS width not exceeding availableCssWidth whose device-pixel width
- * is a whole multiple of eight. This is the width of the visible eight-square
- * window; the pannable world is twice as wide, so its sixteen squares each get
- * an integral number of device pixels as well.
+ * is a whole multiple of eight. Each of the eight files and ranks then gets
+ * an integral number of device pixels before the browser's own rasterisation.
  */
 export function deviceAlignedBoardWidth(availableCssWidth: number, dpr: number): number {
   if (!Number.isFinite(availableCssWidth) || availableCssWidth <= 0 || !Number.isFinite(dpr) || dpr <= 0) {

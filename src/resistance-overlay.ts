@@ -7,7 +7,7 @@
 import { resistanceLabelMetrics } from './label-metrics';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const BOARD_UNITS = 16;
+const BOARD_UNITS = 8;
 
 export class ResistanceOverlay {
   private readonly digits: SVGGElement;

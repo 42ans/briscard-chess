@@ -104,8 +104,8 @@ export interface ActionResult {
 }
 
 /**
- * Briscard's 16×16 rules
- * ----------------------
+ * Briscard's 8×8 rules
+ * --------------------
  * Every line infantry may perform exactly one action per turn:
  * - move one empty square up, down, left or right;
  * - melee-attack an enemy on one of the four diagonal neighbours at strength 90;
@@ -120,8 +120,8 @@ export interface ActionResult {
  * exactly as specified in the current brief.
  */
 
-export const BOARD_SIZE = 16;
-export const FILES = 'abcdefghijklmnop';
+export const BOARD_SIZE = 8;
+export const FILES = 'abcdefgh';
 export const INITIAL_WHITE_SQUARE: Square = 'e2';
 export const INITIAL_BLACK_SQUARE: Square = 'e7';
 export const INITIAL_RESISTANCE = 20;
@@ -192,7 +192,7 @@ export function meleeCounterKillChance(
   return clamp01(targetResistance - attackerResistance);
 }
 
-/** Enumerate every square key as `file + rank`, e.g. a1 … p16. */
+/** Enumerate every square key as `file + rank`, e.g. a1 … h8. */
 export function squareAt(file: number, rank: number): Square | null {
   if (!Number.isInteger(file) || !Number.isInteger(rank)) return null;
   if (file < 0 || file >= BOARD_SIZE || rank < 0 || rank >= BOARD_SIZE) return null;

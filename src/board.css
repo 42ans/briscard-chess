@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * Board skin adapted from 42ans chess's src/board.css with permission recorded
- * in the project README. The 16×16 interaction layer is Briscard's own, but
+ * in the project README. The 8×8 interaction layer is Briscard's own, but
  * keeps the brown checkerboard, inner coordinates, green selection/last-move/
  * destination styling and bronze palette established by 42ans chess.
  */
@@ -36,14 +36,14 @@
   outline-offset: 3px;
 }
 
-/* The board's floor: 256 equal squares, clipped to the rounded outer frame. */
+/* The board's floor: 64 equal squares, clipped to the rounded outer frame. */
 .board-squares {
   position: absolute;
   inset: 0;
   z-index: 0;
   display: grid;
-  grid-template-columns: repeat(16, minmax(0, 1fr));
-  grid-template-rows: repeat(16, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
   border-radius: 3px;
   overflow: hidden;
 }
@@ -80,9 +80,6 @@
     inset 0 0 0 6px #1d4f27;
 }
 
-.square {
-  cursor: grab;
-}
 .board[data-interactive='true'] .square.own-piece {
   cursor: grab;
 }
@@ -91,23 +88,19 @@
   cursor: pointer;
 }
 .board.is-dragging,
-.board.is-dragging .square,
-.board.is-panning,
-.board.is-panning .square {
+.board.is-dragging .square {
   cursor: grabbing;
 }
 
 /*
- * Coordinates stay pinned to the visible frame's right and bottom edges, but
- * their tracks pan with the squares and clip at the viewport. A row label thus
- * remains in the upper-right corner of its own square row; a file label stays
- * in the lower-left of its own column.
+ * Coordinates sit in the upper-right of the rightmost square of each row and
+ * along the bottom edge, using the original 8×8 tones: h8 and a1 are dark, so
+ * rank 8 and file a take the light-on-dark tone and colours alternate.
  */
 .coords {
   position: absolute;
   z-index: 5;
-  display: block;
-  overflow: hidden;
+  display: grid;
   margin: 0;
   pointer-events: none;
   font-family: var(--font-sans);
@@ -122,27 +115,16 @@
   text-shadow: none;
   user-select: none;
 }
-.coords.ranks,
-.coords.files {
+.coords.ranks {
   inset: 0;
+  grid-template-rows: repeat(8, minmax(0, 1fr));
 }
-.coords-track {
-  position: absolute;
-  display: grid;
-}
-.coords.ranks .coords-track {
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 200%;
-  grid-template-rows: repeat(16, minmax(0, 1fr));
-}
-.coords.files .coords-track {
+.coords.files {
   left: 0;
   bottom: 0;
-  width: 200%;
+  width: 100%;
   height: 1.4em;
-  grid-template-columns: repeat(16, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   align-items: start;
 }
 .coords .coord {
@@ -164,10 +146,6 @@
 .coords .coord-dark {
   color: var(--coord-on-dark);
 }
-.coords .coord.is-clipped {
-  visibility: hidden;
-}
-
 /*
  * Each piece lives in a square-sized box and is placed by a translate of whole
  * box percentages. The body/hat layer is the original 45×51 artboard minus the
@@ -186,8 +164,8 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 6.25%;
-  height: 6.25%;
+  width: 12.5%;
+  height: 12.5%;
   z-index: 2;
   pointer-events: none;
   user-select: none;

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// A dependency-free 16×16 board view. Its click/drag feel, square highlights
-// and 250 ms travel follow 42ans chess's Chessground skin, while the extra
-// ranks/files, reload gesture and musket choreography are specific to Briscard.
+// A dependency-free 8×8 board view. Its click/drag feel, square highlights and
+// 250 ms travel follow 42ans chess's Chessground skin, while the reload gesture,
+// probabilistic combat presentation and musket choreography are Briscard's.
 
 import { squareAtClientPoint } from './board-geometry';
-import {
-  COORDINATE_FONT_TO_SQUARE_RATIO,
-  COORDINATE_PADDING_TO_SQUARE_RATIO,
-} from './label-metrics';
 import {
   FIRE_TIMING,
   LOADED_POSE,
@@ -59,19 +55,15 @@ export interface BoardViewCallbacks {
 
 interface PointerSession {
   readonly pointerId: number;
-  readonly square: Square | null;
+  readonly square: Square;
   readonly startX: number;
   readonly startY: number;
   readonly dragCandidate: boolean;
-  readonly panCandidate: boolean;
   readonly pieceEl: HTMLElement | null;
   dragging: boolean;
-  panning: boolean;
   ghost: HTMLElement | null;
   grabOffsetX: number;
   grabOffsetY: number;
-  startPanX: number;
-  startPanY: number;
 }
 
 function pieceTransformAt(square: Square): string {
@@ -91,24 +83,13 @@ export class BoardView {
   private readonly squaresLayer: HTMLDivElement;
   private readonly piecesLayer: HTMLDivElement;
   private readonly squareEls = new Map<Square, HTMLElement>();
-  private readonly rankCoords: HTMLElement[] = [];
-  private readonly fileCoords: HTMLElement[] = [];
   private readonly callbacks: BoardViewCallbacks;
   private readonly viewportEl: HTMLElement | null;
-  private readonly worldEl: HTMLElement | null;
-  private rankTrack: HTMLElement | null = null;
-  private fileTrack: HTMLElement | null = null;
   private selected: Square | null = null;
   private actions: LegalActions | null = null;
   private interactive = false;
   private hovered: Square | null = null;
   private session: PointerSession | null = null;
-  private viewportWidth = 0;
-  private viewportHeight = 0;
-  // 0 = left/top of the 16×16 world, 1 = right/bottom. Opening at (0, 1)
-  // shows files a–h and ranks 1–8: the original 8×8 view, with both infantry.
-  private panFractionX = 0;
-  private panFractionY = 1;
 
   constructor(
     private readonly boardEl: HTMLElement,
@@ -116,7 +97,6 @@ export class BoardView {
   ) {
     this.callbacks = callbacks;
     this.viewportEl = boardEl.closest<HTMLElement>('.board-frame');
-    this.worldEl = boardEl.closest<HTMLElement>('.board-world');
 
     this.squaresLayer = document.createElement('div');
     this.squaresLayer.className = 'board-squares';
@@ -146,16 +126,16 @@ export class BoardView {
     this.boardEl.addEventListener('pointercancel', this.onPointerCancel);
     this.boardEl.addEventListener('pointerleave', this.onPointerLeave);
     this.boardEl.addEventListener('contextmenu', (event) => event.preventDefault());
-    this.viewportEl?.addEventListener('wheel', this.onWheel, { passive: false });
     if (this.viewportEl) {
-      this.setViewportSize(this.viewportEl.clientWidth, this.viewportEl.clientHeight);
+      this.setViewportSize(this.viewportEl.clientWidth);
     }
   }
 
   /**
-   * Coordinates stay pinned to the visible frame's right/bottom edges like a
-   * normal 8×8 board, while their tracks translate with the panned squares.
-   * Labels are clipped at the viewport and recoloured for the square they sit on.
+   * Ranks sit in the upper-right corner of each row's h-file square; files sit
+   * along the bottom edge. Colours are the original 8×8 scheme: h8 and a1 are
+   * dark squares, so rank 8 and file a get the light-on-dark tone, and the
+   * tones alternate exactly as in the original demo.
    */
   private buildCoordinates(): void {
     const ranks = document.createElement('div');
@@ -164,59 +144,24 @@ export class BoardView {
     const files = document.createElement('div');
     files.className = 'coords files';
     files.setAttribute('aria-hidden', 'true');
-    const rankTrack = document.createElement('div');
-    rankTrack.className = 'coords-track';
-    const fileTrack = document.createElement('div');
-    fileTrack.className = 'coords-track';
 
     for (let row = 0; row < BOARD_SIZE; row += 1) {
       const coord = document.createElement('span');
       coord.className = 'coord';
       coord.textContent = String(BOARD_SIZE - row);
-      rankTrack.appendChild(coord);
-      this.rankCoords.push(coord);
+      coord.classList.add(row % 2 === 0 ? 'coord-dark' : 'coord-light');
+      ranks.appendChild(coord);
     }
 
     for (let file = 0; file < BOARD_SIZE; file += 1) {
       const coord = document.createElement('span');
       coord.className = 'coord';
       coord.textContent = FILES[file];
-      fileTrack.appendChild(coord);
-      this.fileCoords.push(coord);
+      coord.classList.add(file % 2 === 0 ? 'coord-dark' : 'coord-light');
+      files.appendChild(coord);
     }
 
-    ranks.appendChild(rankTrack);
-    files.appendChild(fileTrack);
-    this.rankTrack = rankTrack;
-    this.fileTrack = fileTrack;
-    (this.viewportEl ?? this.boardEl).append(ranks, files);
-  }
-
-  private updateCoordinateColors(): void {
-    // Rightmost and bottommost squares intersecting the viewport determine
-    // which square tone each pinned label sits on. a16 is light; for a square
-    // with file index f and rank index r (0 = rank 1), light means f+r is odd.
-    const rightColumn = Math.min(
-      BOARD_SIZE - 1,
-      Math.max(0, Math.ceil((this.panFractionX + 1) * 8) - 1),
-    );
-    const bottomRow = Math.min(
-      BOARD_SIZE - 1,
-      Math.max(0, Math.ceil((this.panFractionY + 1) * 8) - 1),
-    );
-    const bottomRankIndex = BOARD_SIZE - 1 - bottomRow;
-
-    for (let worldRow = 0; worldRow < BOARD_SIZE; worldRow += 1) {
-      const rankIndex = BOARD_SIZE - 1 - worldRow;
-      const onLight = (rightColumn + rankIndex) % 2 === 1;
-      this.rankCoords[worldRow]?.classList.toggle('coord-light', onLight);
-      this.rankCoords[worldRow]?.classList.toggle('coord-dark', !onLight);
-    }
-    for (let file = 0; file < BOARD_SIZE; file += 1) {
-      const onLight = (file + bottomRankIndex) % 2 === 1;
-      this.fileCoords[file]?.classList.toggle('coord-light', onLight);
-      this.fileCoords[file]?.classList.toggle('coord-dark', !onLight);
-    }
+    this.boardEl.append(ranks, files);
   }
 
   private createPieceElement(piece: LineInfantry, ghost = false): HTMLElement {
@@ -244,7 +189,6 @@ export class BoardView {
 
   /** Rebuild the live piece nodes from an immutable engine position. */
   renderPosition(position: Position): void {
-    if (this.session?.panning) this.finishPanVisual();
     this.finishDragVisual(false);
     this.piecesLayer.replaceChildren();
     for (const piece of position.pieces) {
@@ -290,19 +234,10 @@ export class BoardView {
     }
   }
 
-  /**
-   * Match the 8-square visible window to the device-aligned frame width.
-   * The world is exactly twice the window, so each pan axis has one window
-   * width/height of travel; fractions keep the same region in view on resize.
-   */
-  setViewportSize(width: number, height: number): void {
-    if (!(width > 0 && height > 0)) return;
-    this.viewportWidth = width;
-    this.viewportHeight = height;
-    // The visible window is eight squares wide; CSS label sizes are derived
-    // from this square size so they stay in the original PC-8×8 proportion.
-    this.viewportEl?.style.setProperty('--square-size', `${width / 8}px`);
-    this.applyPan();
+  /** Bind label sizing to the device-aligned 8-square frame width. */
+  setViewportSize(width: number): void {
+    if (!(width > 0)) return;
+    this.viewportEl?.style.setProperty('--square-size', `${width / BOARD_SIZE}px`);
   }
 
   /** Show the keyboard focus cursor on one square, or hide it with null. */
@@ -312,85 +247,7 @@ export class BoardView {
     }
   }
 
-  /** Pan only as far as needed to bring a keyboard-selected square into view. */
-  revealSquare(square: Square): void {
-    const coordinates = coordinatesOf(square);
-    if (!coordinates || !(this.viewportWidth > 0)) return;
-    const [file, rank] = coordinates;
-    const worldRow = BOARD_SIZE - 1 - rank;
-    const windowSquares = 8;
-    const minX = Math.max(0, (file - (windowSquares - 1)) / windowSquares);
-    const maxX = Math.min(1, file / windowSquares);
-    const minY = Math.max(0, (worldRow - (windowSquares - 1)) / windowSquares);
-    const maxY = Math.min(1, worldRow / windowSquares);
-    const nextX = Math.min(maxX, Math.max(minX, this.panFractionX));
-    const nextY = Math.min(maxY, Math.max(minY, this.panFractionY));
-    if (nextX === this.panFractionX && nextY === this.panFractionY) return;
-    this.panFractionX = nextX;
-    this.panFractionY = nextY;
-    this.applyPan();
-  }
-
-  private applyPan(): void {
-    const world = this.worldEl;
-    if (!world || !(this.viewportWidth > 0)) return;
-    const x = -this.panFractionX * this.viewportWidth;
-    const y = -this.panFractionY * this.viewportHeight;
-    world.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
-    if (this.rankTrack) this.rankTrack.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
-    if (this.fileTrack) this.fileTrack.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
-    this.updateCoordinateColors();
-    this.updateCoordinateVisibility(x, y);
-  }
-
-  /** Hide labels belonging to a square that is only partially inside the frame. */
-  private updateCoordinateVisibility(x: number, y: number): void {
-    const square = this.viewportWidth / 8;
-    if (!(square > 0 && this.viewportHeight > 0)) return;
-    const fontSize = square * COORDINATE_FONT_TO_SQUARE_RATIO;
-    const padding = square * COORDINATE_PADDING_TO_SQUARE_RATIO;
-    for (let row = 0; row < BOARD_SIZE; row += 1) {
-      const top = y + row * square;
-      const visible = top >= -0.01 && top + fontSize <= this.viewportHeight + 0.01;
-      this.rankCoords[row]?.classList.toggle('is-clipped', !visible);
-    }
-    for (let file = 0; file < BOARD_SIZE; file += 1) {
-      const left = x + file * square + padding;
-      const visible = left >= -0.01 && left + fontSize <= this.viewportWidth + 0.01;
-      this.fileCoords[file]?.classList.toggle('is-clipped', !visible);
-    }
-  }
-
-  private panByFraction(deltaX: number, deltaY: number): void {
-    if (!(this.viewportWidth > 0 && this.viewportHeight > 0)) return;
-    this.panFractionX = Math.min(1, Math.max(0, this.panFractionX + deltaX));
-    this.panFractionY = Math.min(1, Math.max(0, this.panFractionY + deltaY));
-    this.applyPan();
-  }
-
-  private readonly onWheel = (event: WheelEvent): void => {
-    if (!(this.viewportWidth > 0 && this.viewportHeight > 0)) return;
-    const unit =
-      event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.viewportHeight : 1;
-    const deltaX = (event.deltaX * unit) / this.viewportWidth;
-    const deltaY = (event.deltaY * unit) / this.viewportHeight;
-    if (deltaX === 0 && deltaY === 0) return;
-    event.preventDefault();
-    this.panByFraction(deltaX, deltaY);
-  };
-
   private squareAtClient(clientX: number, clientY: number): Square | undefined {
-    if (this.viewportEl) {
-      const view = this.viewportEl.getBoundingClientRect();
-      if (
-        clientX < view.left ||
-        clientY < view.top ||
-        clientX >= view.right ||
-        clientY >= view.bottom
-      ) {
-        return undefined;
-      }
-    }
     return squareAtClientPoint(this.boardEl.getBoundingClientRect(), 'white', clientX, clientY);
   }
 
@@ -449,15 +306,11 @@ export class BoardView {
       startX: event.clientX,
       startY: event.clientY,
       dragCandidate,
-      panCandidate: !dragCandidate,
       pieceEl,
       dragging: false,
-      panning: false,
       ghost: null,
       grabOffsetX: 0,
       grabOffsetY: 0,
-      startPanX: this.panFractionX,
-      startPanY: this.panFractionY,
     };
     try {
       this.boardEl.setPointerCapture(event.pointerId);
@@ -477,23 +330,17 @@ export class BoardView {
       this.updateDragGhost(session, event);
       return;
     }
-    if (session.panning) {
-      this.updatePan(session, event);
-      return;
-    }
     const distance = Math.hypot(event.clientX - session.startX, event.clientY - session.startY);
     if (distance < DRAG_THRESHOLD_PX) return;
     if (session.dragCandidate && session.pieceEl) {
       this.startDrag(session, event);
-    } else if (session.panCandidate) {
-      this.startPanning(session, event);
     }
   };
 
   private startDrag(session: PointerSession, event: PointerEvent): void {
     const pieceEl = session.pieceEl;
+    if (!pieceEl) return;
     const from = session.square;
-    if (!pieceEl || !from) return;
     this.callbacks.onDragStart(from);
     const ghost = pieceEl.cloneNode(true) as HTMLElement;
     ghost.classList.add('drag-ghost');
@@ -537,29 +384,6 @@ export class BoardView {
     if (notify) this.callbacks.onFrame();
   }
 
-  private startPanning(session: PointerSession, event: PointerEvent): void {
-    session.panning = true;
-    session.startPanX = this.panFractionX;
-    session.startPanY = this.panFractionY;
-    this.boardEl.classList.add('is-panning');
-    this.setHover(null);
-    this.updatePan(session, event);
-  }
-
-  private updatePan(session: PointerSession, event: PointerEvent): void {
-    if (!(this.viewportWidth > 0 && this.viewportHeight > 0)) return;
-    const dx = (event.clientX - session.startX) / this.viewportWidth;
-    const dy = (event.clientY - session.startY) / this.viewportHeight;
-    this.panFractionX = Math.min(1, Math.max(0, session.startPanX - dx));
-    this.panFractionY = Math.min(1, Math.max(0, session.startPanY - dy));
-    this.applyPan();
-  }
-
-  private finishPanVisual(): void {
-    this.session = null;
-    this.boardEl.classList.remove('is-panning');
-  }
-
   private readonly onPointerUp = (event: PointerEvent): void => {
     const session = this.session;
     if (!session || session.pointerId !== event.pointerId) return;
@@ -567,12 +391,7 @@ export class BoardView {
       this.boardEl.releasePointerCapture(event.pointerId);
     }
 
-    if (session.panning) {
-      this.finishPanVisual();
-      return;
-    }
-
-    if (session.dragging && session.square) {
+    if (session.dragging) {
       const drop = this.squareAtClient(event.clientX, event.clientY);
       const accepted = Boolean(
         drop && drop !== session.square && this.interactive && this.isDestination(drop),
@@ -583,17 +402,13 @@ export class BoardView {
     }
 
     this.session = null;
-    const square = this.squareAtClient(event.clientX, event.clientY) ?? session.square ?? undefined;
+    const square = this.squareAtClient(event.clientX, event.clientY) ?? session.square;
     if (square) this.callbacks.onSquareClick(square);
   };
 
   private readonly onPointerCancel = (event: PointerEvent): void => {
     const session = this.session;
     if (!session || session.pointerId !== event.pointerId) return;
-    if (session.panning) {
-      this.finishPanVisual();
-      return;
-    }
     this.finishDragVisual();
   };
 
@@ -626,7 +441,7 @@ export class BoardView {
     await animation.finished.catch(() => undefined);
   }
 
-  /** Fire: swing to aim, recoil/rebound, then return to the unloaded original pose. */
+  /** Fire: swing to aim, hold, quick recoil/rebound, hold, then return unloaded. */
   async playFire(event: FireEvent, animated: boolean): Promise<void> {
     if (!animated) return;
     const attacker = this.pieceElement(event.pieceId);
@@ -650,7 +465,7 @@ export class BoardView {
       if (target) {
         const fade = target.animate(
           [{ opacity: 1 }, { opacity: 0 }],
-          { duration: 190, delay: FIRE_TIMING.aim, easing: 'ease-out', fill: 'forwards' },
+          { duration: 190, delay: FIRE_TIMING.recoilStart, easing: 'ease-out', fill: 'forwards' },
         );
         animations.push(fade.finished.catch(() => undefined));
       }

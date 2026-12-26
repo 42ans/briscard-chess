@@ -44,8 +44,29 @@ export const LOADED_ANGLE = 45;
 export const RECOIL_DISTANCE = 5.5;
 export const RELOAD_COMPRESSION = 4.5;
 
-export const FIRE_TIMING = { aim: 150, recoilPeak: 225, rebound: 310, total: 470 } as const;
-export const RELOAD_TIMING = { upright: 140, compress: 225, rebound: 325, total: 520 } as const;
+/** Every distinct musket phase is separated from the next by at least 0.2 s. */
+export const PHASE_GAP_MS = 200;
+/** Recoil is deliberately snappier than the original 155 ms wind-up/rebound. */
+export const RECOIL_OUT_MS = 34;
+export const RECOIL_BACK_MS = 48;
+
+export const FIRE_TIMING = {
+  aimEnd: 150,
+  recoilStart: 150 + PHASE_GAP_MS,
+  recoilPeak: 150 + PHASE_GAP_MS + RECOIL_OUT_MS,
+  recoilEnd: 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS,
+  returnStart: 150 + PHASE_GAP_MS + RECOIL_OUT_MS + RECOIL_BACK_MS + PHASE_GAP_MS,
+  total: 802,
+} as const;
+
+export const RELOAD_TIMING = {
+  uprightEnd: 140,
+  compressStart: 140 + PHASE_GAP_MS,
+  compressPeak: 140 + PHASE_GAP_MS + 85,
+  reboundEnd: 140 + PHASE_GAP_MS + 85 + 100,
+  loadedStart: 140 + PHASE_GAP_MS + 85 + 100 + PHASE_GAP_MS,
+  total: 905,
+} as const;
 
 export const UNLOADED_POSE: MusketPose = {
   x: MUSKET_CENTER.x,
@@ -162,11 +183,17 @@ export interface MusketTimeline {
 
 const msOffset = (time: number, total: number) => time / total;
 
-/** Loaded → aim → recoil toward buttstock → rebound → original unloaded pose. */
+/**
+ * Loaded → aim → hold ≥0.2 s → quick recoil toward the buttstock and rebound
+ * → hold ≥0.2 s → return to the original unloaded pose.
+ */
 export function fireTimeline(direction: FireDirection): MusketTimeline {
   const aim = aimPose(direction);
   const recoil = recoilPose(direction);
   const total = FIRE_TIMING.total;
+  const aimTransform = musketTransform(aim);
+  const unloadedTransform = musketTransform(UNLOADED_POSE);
+  const recoilTransform = musketTransform(recoil);
   return {
     duration: total,
     keyframes: [
@@ -176,31 +203,46 @@ export function fireTimeline(direction: FireDirection): MusketTimeline {
         easing: 'cubic-bezier(0.2, 0.78, 0.25, 1)',
       },
       {
-        transform: musketTransform(aim),
-        offset: msOffset(FIRE_TIMING.aim, total),
-        easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)',
+        transform: aimTransform,
+        offset: msOffset(FIRE_TIMING.aimEnd, total),
+        easing: 'linear',
       },
       {
-        transform: musketTransform(recoil),
+        transform: aimTransform,
+        offset: msOffset(FIRE_TIMING.recoilStart, total),
+        easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)',
+      },
+      {
+        transform: recoilTransform,
         offset: msOffset(FIRE_TIMING.recoilPeak, total),
-        easing: 'cubic-bezier(0.3, 0.05, 0.3, 1)',
+        easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)',
       },
       {
-        transform: musketTransform(aim),
-        offset: msOffset(FIRE_TIMING.rebound, total),
+        transform: aimTransform,
+        offset: msOffset(FIRE_TIMING.recoilEnd, total),
+        easing: 'linear',
+      },
+      {
+        transform: aimTransform,
+        offset: msOffset(FIRE_TIMING.returnStart, total),
         easing: 'cubic-bezier(0.35, 0.05, 0.25, 1)',
       },
       {
-        transform: musketTransform(UNLOADED_POSE),
+        transform: unloadedTransform,
         offset: 1,
       },
     ],
   };
 }
 
-/** Unloaded → upright on the body midline → compress down → rebound → loaded. */
+/**
+ * Unloaded → upright on the body midline → hold ≥0.2 s → compress down and
+ * rebound → hold ≥0.2 s → loaded diagonal pose.
+ */
 export function reloadTimeline(): MusketTimeline {
   const total = RELOAD_TIMING.total;
+  const uprightTransform = musketTransform(RELOAD_UPRIGHT_POSE);
+  const compressedTransform = musketTransform(RELOAD_COMPRESSED_POSE);
   return {
     duration: total,
     keyframes: [
@@ -210,19 +252,29 @@ export function reloadTimeline(): MusketTimeline {
         easing: 'cubic-bezier(0.2, 0.78, 0.25, 1)',
       },
       {
-        transform: musketTransform(RELOAD_UPRIGHT_POSE),
-        offset: msOffset(RELOAD_TIMING.upright, total),
+        transform: uprightTransform,
+        offset: msOffset(RELOAD_TIMING.uprightEnd, total),
+        easing: 'linear',
+      },
+      {
+        transform: uprightTransform,
+        offset: msOffset(RELOAD_TIMING.compressStart, total),
         easing: 'cubic-bezier(0.25, 0.8, 0.3, 1)',
       },
       {
-        transform: musketTransform(RELOAD_COMPRESSED_POSE),
-        offset: msOffset(RELOAD_TIMING.compress, total),
-        easing: 'cubic-bezier(0.3, 0.05, 0.3, 1)',
+        transform: compressedTransform,
+        offset: msOffset(RELOAD_TIMING.compressPeak, total),
+        easing: 'cubic-bezier(0.35, 0.05, 0.25, 1)',
       },
       {
-        transform: musketTransform(RELOAD_UPRIGHT_POSE),
-        offset: msOffset(RELOAD_TIMING.rebound, total),
-        easing: 'cubic-bezier(0.35, 0.05, 0.25, 1)',
+        transform: uprightTransform,
+        offset: msOffset(RELOAD_TIMING.reboundEnd, total),
+        easing: 'linear',
+      },
+      {
+        transform: uprightTransform,
+        offset: msOffset(RELOAD_TIMING.loadedStart, total),
+        easing: 'cubic-bezier(0.2, 0.78, 0.25, 1)',
       },
       {
         transform: musketTransform(LOADED_POSE),

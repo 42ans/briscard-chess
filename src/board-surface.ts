@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The textured-board painting from 42ans chess's FogSurface is simplified here
-// to a 16×16 brown checkerboard. It is painted below the DOM board; pieces,
+// to an 8×8 brown checkerboard. It is painted below the DOM board; pieces,
 // highlights, coordinates and resistance digits are separate layers above it.
 
 import { BOARD_SIZE } from './rules';

@@ -8,22 +8,22 @@
 
 | Briscard 中的内容 | 与 42ans chess 的关系 | 性质 |
 | --- | --- | --- |
-| `src/board-geometry.ts`、`tests/board-geometry.test.mjs` | 改写自 `src/board-geometry.ts` 与对应测试，命中与对齐扩展到 16×16 世界／8×8 视口 | AGPL-3.0-or-later |
-| `src/board-surface.ts` | 从 `src/fog-surface.ts` 的棕色棋盘绘制部分精简，改为在画布上直接绘制 16×16 格 | AGPL-3.0-or-later；棋盘棕色调色参考仍见第 3 节 |
-| `src/board.css`、`src/styles.css` | 改写自同名样式文件，保留棕色棋盘、极简页面、坐标与绿色高亮气质，并新增视口平移、键盘焦点与枪图层样式 | AGPL-3.0-or-later |
-| `src/main.ts` | 在 42ans chess 接线思路上重写为 Briscard 的 16×16 交互、弹药／装弹、战斗回合与逐帧同步；不再使用 Chessground | AGPL-3.0-or-later |
+| `src/board-geometry.ts`、`tests/board-geometry.test.mjs` | 改写自 `src/board-geometry.ts` 与对应测试，保留 8×8 命中与设备像素对齐并补充边界检查 | AGPL-3.0-or-later |
+| `src/board-surface.ts` | 从 `src/fog-surface.ts` 的棕色棋盘绘制部分精简，改为在画布上直接绘制 8×8 色格 | AGPL-3.0-or-later；棋盘棕色调色参考仍见第 3 节 |
+| `src/board.css`、`src/styles.css` | 改写自同名样式文件，保留棕色棋盘、极简页面、坐标与绿色高亮气质，并新增键盘焦点、比例标签与枪图层样式 | AGPL-3.0-or-later |
+| `src/main.ts` | 在 42ans chess 接线思路上重写为 Briscard 的 8×8 交互、弹药／装弹、战斗回合与逐帧同步；不再使用 Chessground | AGPL-3.0-or-later |
 | `public/assets/pieces/line-infantry/wI.svg`、`bI.svg`、`许可与署名.md` | 从 42ans chess 已实装的修复版羽饰礼帽线列步兵资产原样复制，Briscard 未改动 | 分层许可：枪与帽子 AGPL-3.0-or-later；兵主体 GPLv2+ |
 | `public/assets/42ans-logo-horizontal.svg`、`public/assets/42ans-mark.svg`、`assets/brand/logo-horizontal*.svg` | 42ans 品牌 SVG 包原样复制 | 仅用于标识 42ans／42ANS Workshop，不属 AGPL 版权许可范围 |
 
 以下为本版 Briscard 的自有新实现，不声称来自 42ans chess 源码；交互手感与视觉语言沿用其棋盘风格：
 
-- `src/board-view.ts`：16×16 DOM 棋盘、选择、拖拽、平移、键盘与动作动画；
-- `src/rules.ts`、`tests/rules.test.mjs`：16×16 移动、近战、远程、弹药、装填、概率与终局；
+- `src/board-view.ts`：8×8 DOM 棋盘、选择、拖拽、键盘与动作动画；
+- `src/rules.ts`、`tests/rules.test.mjs`：8×8 移动、近战、远程、弹药、装填、概率与终局；
 - `src/musket-animation.ts`、`tests/musket-animation.test.mjs`：枪层姿态与开火／装弹关键帧；
 - `src/label-metrics.ts`、`tests/label-metrics.test.mjs`：行列标与抗性数字的比例基准；
 - `scripts/derive-line-infantry-layers.mjs` 与由它切分出的 `*-body.svg`、`*-musket.svg`：只切分经授权的原始美术，不重绘路径。
 
-42ans chess 中的 Stockfish、Chess.js、AI、战争迷雾、棋谱和部署代码没有被复制到 Briscard。旧版 demo 曾以 GPL-3.0-or-later 使用 `@lichess-org/chessground` 10.5.0；16×16 版本已移除该依赖、其运行代码与随附许可副本，本发行版不再包含 Chessground。
+42ans chess 中的 Stockfish、Chess.js、AI、战争迷雾、棋谱和部署代码没有被复制到 Briscard。旧版 demo 曾以 GPL-3.0-or-later 使用 `@lichess-org/chessground` 10.5.0；Briscard 的自有视图版本已移除该依赖、其运行代码与随附许可副本，本发行版不再包含 Chessground。
 
 ## 2. 线列步兵棋子美术：图尔 + Colin M.L. Burnett
 
@@ -49,10 +49,10 @@ Cburnett 的 GPLv2+ 归属可参见 Lichess `lila` 的 [COPYING.md](https://gith
 
 | 组件 | 使用位置 | 作者 / 来源 | 许可 | 随附文本或来源 |
 | --- | --- | --- | --- | --- |
-| 棕色棋盘色调参考（`#f0d9b5` / `#b58863`） | `src/board-surface.ts` 在运行时绘制 16×16 色格；`src/board.css` 沿用同一组深浅色与绿色高亮 | Lichess `lila` 的 brown 主题参考 | **AGPLv3+**（参考归属） | [licenses/LILA-COPYING.md](licenses/LILA-COPYING.md) · 全文 [LICENSE](LICENSE)。不再随仓库分发原 8×8 `brown.png` 位图 |
+| 棕色棋盘色调参考（`#f0d9b5` / `#b58863`） | `src/board-surface.ts` 在运行时绘制 8×8 色格；`src/board.css` 沿用同一组深浅色与绿色高亮 | Lichess `lila` 的 brown 主题参考 | **AGPLv3+**（参考归属） | [licenses/LILA-COPYING.md](licenses/LILA-COPYING.md) · 全文 [LICENSE](LICENSE)。不再随仓库分发原 `brown.png` 位图 |
 | Noto Sans、Roboto（`public/fonts/*.woff2`） | 棋盘坐标字体及字体栈；页面可见文字仅棋盘坐标 | Google / Noto Sans 作者；Christian Robertson | **Apache-2.0** | [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) |
 
-棋盘样式层与交互外观参考了 lila 的 2D 主题颜色值；Briscard 不包含 Lichess 的商标、图标字体、对局界面、引擎或服务端代码。16×16 的 DOM 棋盘实现、平移坐标系统与动作动画为 Briscard 自写，不含 Chessground 源码。
+棋盘样式层与交互外观参考了 lila 的 2D 主题颜色值；Briscard 不包含 Lichess 的商标、图标字体、对局界面、引擎或服务端代码。8×8 的 DOM 棋盘实现、动作动画与枪动画为 Briscard 自写，不含 Chessground 源码。
 
 ## 4. 42ANS Workshop 品牌标识
 

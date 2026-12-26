@@ -12,7 +12,10 @@ import {
   LOADED_SHIFT_RATIO,
   MUSKET_BOX,
   MUSKET_CENTER,
+  PHASE_GAP_MS,
+  RECOIL_BACK_MS,
   RECOIL_DISTANCE,
+  RECOIL_OUT_MS,
   RELOAD_COMPRESSION,
   RELOAD_TIMING,
   RELOAD_COMPRESSED_POSE,
@@ -151,25 +154,40 @@ describe('musket poses and directions', () => {
 });
 
 describe('musket timelines', () => {
-  test('fire: loaded → aim → recoil peak → rebound → unloaded', () => {
-    assert.ok(FIRE_TIMING.aim < FIRE_TIMING.recoilPeak);
-    assert.ok(FIRE_TIMING.recoilPeak < FIRE_TIMING.rebound);
-    assert.ok(FIRE_TIMING.rebound < FIRE_TIMING.total);
+  test('fire: loaded → aim → 0.2 s hold → faster recoil and rebound → 0.2 s hold → unloaded', () => {
+    assert.equal(PHASE_GAP_MS, 200);
+    assert.ok(FIRE_TIMING.recoilStart - FIRE_TIMING.aimEnd >= 200, 'aim is held for at least 0.2 s before recoil');
+    assert.ok(FIRE_TIMING.returnStart - FIRE_TIMING.recoilEnd >= 200, 'recoil is held for at least 0.2 s before return');
+    assert.equal(FIRE_TIMING.recoilPeak - FIRE_TIMING.recoilStart, RECOIL_OUT_MS);
+    assert.equal(FIRE_TIMING.recoilEnd - FIRE_TIMING.recoilPeak, RECOIL_BACK_MS);
+    const recoilPhaseDuration = FIRE_TIMING.recoilEnd - FIRE_TIMING.recoilStart;
+    assert.equal(recoilPhaseDuration, 82, 'recoil phase is 82 ms, down from 155 ms');
+    assert.ok(RECOIL_OUT_MS < 50 && RECOIL_BACK_MS < 60, 'both halves of recoil are quicker than before');
+    assert.ok(recoilPhaseDuration < FIRE_TIMING.aimEnd);
     for (const direction of ['up', 'right', 'down', 'left']) {
       const timeline = fireTimeline(direction);
       assert.equal(timeline.duration, FIRE_TIMING.total);
-      assert.equal(timeline.keyframes.length, 5);
-      const [loaded, aim, recoil, rebound, unloaded] = timeline.keyframes;
+      assert.equal(timeline.keyframes.length, 7);
+      const [loaded, aim, aimHold, recoil, rebound, aimReturnHold, unloaded] = timeline.keyframes;
       assert.equal(loaded.transform, musketTransform(LOADED_POSE));
       assert.equal(aim.transform, musketTransform(aimPose(direction)));
+      assert.equal(aimHold.transform, aim.transform, 'aim pose holds until recoil starts');
       assert.equal(recoil.transform, musketTransform(recoilPose(direction)));
       assert.equal(rebound.transform, aim.transform);
+      assert.equal(aimReturnHold.transform, aim.transform, 'aim pose holds until return starts');
       assert.equal(unloaded.transform, musketTransform(UNLOADED_POSE));
-      close(loaded.offset, 0);
-      close(aim.offset, FIRE_TIMING.aim / FIRE_TIMING.total);
-      close(recoil.offset, FIRE_TIMING.recoilPeak / FIRE_TIMING.total);
-      close(rebound.offset, FIRE_TIMING.rebound / FIRE_TIMING.total);
-      close(unloaded.offset, 1);
+      const expectedTimes = [
+        0,
+        FIRE_TIMING.aimEnd,
+        FIRE_TIMING.recoilStart,
+        FIRE_TIMING.recoilPeak,
+        FIRE_TIMING.recoilEnd,
+        FIRE_TIMING.returnStart,
+        FIRE_TIMING.total,
+      ];
+      timeline.keyframes.forEach((frame, index) => close(frame.offset, expectedTimes[index] / FIRE_TIMING.total));
+      assert.equal(aim.easing, 'linear');
+      assert.equal(rebound.easing, 'linear');
       for (const frame of timeline.keyframes) assert.ok(frame.offset >= 0 && frame.offset <= 1);
       for (let index = 1; index < timeline.keyframes.length; index += 1) {
         assert.ok(timeline.keyframes[index].offset > timeline.keyframes[index - 1].offset);
@@ -178,24 +196,37 @@ describe('musket timelines', () => {
     }
   });
 
-  test('reload: unloaded → upright midline → downward compress → rebound → diagonal loaded', () => {
-    assert.ok(RELOAD_TIMING.upright < RELOAD_TIMING.compress);
-    assert.ok(RELOAD_TIMING.compress < RELOAD_TIMING.rebound);
-    assert.ok(RELOAD_TIMING.rebound < RELOAD_TIMING.total);
+  test('reload: move upright → 0.2 s hold → compress and rebound → 0.2 s hold → loaded diagonal', () => {
+    assert.ok(RELOAD_TIMING.compressStart - RELOAD_TIMING.uprightEnd >= 200, 'upright pose holds for at least 0.2 s');
+    assert.ok(RELOAD_TIMING.loadedStart - RELOAD_TIMING.reboundEnd >= 200, 'rebounded pose holds for at least 0.2 s');
+    assert.ok(RELOAD_TIMING.compressStart > RELOAD_TIMING.uprightEnd);
+    assert.ok(RELOAD_TIMING.compressPeak > RELOAD_TIMING.compressStart);
+    assert.ok(RELOAD_TIMING.reboundEnd > RELOAD_TIMING.compressPeak);
+    assert.ok(RELOAD_TIMING.loadedStart > RELOAD_TIMING.reboundEnd);
+    assert.ok(RELOAD_TIMING.total > RELOAD_TIMING.loadedStart);
     const timeline = reloadTimeline();
     assert.equal(timeline.duration, RELOAD_TIMING.total);
-    assert.equal(timeline.keyframes.length, 5);
-    const [start, upright, compressed, rebound, loaded] = timeline.keyframes;
+    assert.equal(timeline.keyframes.length, 7);
+    const [start, upright, uprightHold, compressed, rebound, reboundHold, loaded] = timeline.keyframes;
     assert.equal(start.transform, musketTransform(UNLOADED_POSE));
     assert.equal(upright.transform, musketTransform(RELOAD_UPRIGHT_POSE));
+    assert.equal(uprightHold.transform, upright.transform, 'upright pose holds before compaction');
     assert.equal(compressed.transform, musketTransform(RELOAD_COMPRESSED_POSE));
     assert.equal(rebound.transform, upright.transform);
+    assert.equal(reboundHold.transform, upright.transform, 'upright pose holds before tilting to loaded');
     assert.equal(loaded.transform, musketTransform(LOADED_POSE));
-    close(start.offset, 0);
-    close(upright.offset, RELOAD_TIMING.upright / RELOAD_TIMING.total);
-    close(compressed.offset, RELOAD_TIMING.compress / RELOAD_TIMING.total);
-    close(rebound.offset, RELOAD_TIMING.rebound / RELOAD_TIMING.total);
-    close(loaded.offset, 1);
+    const expectedTimes = [
+      0,
+      RELOAD_TIMING.uprightEnd,
+      RELOAD_TIMING.compressStart,
+      RELOAD_TIMING.compressPeak,
+      RELOAD_TIMING.reboundEnd,
+      RELOAD_TIMING.loadedStart,
+      RELOAD_TIMING.total,
+    ];
+    timeline.keyframes.forEach((frame, index) => close(frame.offset, expectedTimes[index] / RELOAD_TIMING.total));
+    assert.equal(upright.easing, 'linear');
+    assert.equal(rebound.easing, 'linear');
     for (let index = 1; index < timeline.keyframes.length; index += 1) {
       assert.ok(timeline.keyframes[index].offset > timeline.keyframes[index - 1].offset);
     }

@@ -115,6 +115,7 @@ body {
   flex: none;
   overflow: hidden;
   overflow: clip;
+  overflow-clip-margin: 12px;
   border-radius: 3px;
   touch-action: none;
   box-shadow:
@@ -124,21 +125,6 @@ body {
 .board-frame.is-keyboard-focused {
   outline: 3px solid #245226;
   outline-offset: 3px;
-}
-
-/*
- * The visible frame stays at the original 8×8 square size. The 16×16 world is
- * twice as wide and tall inside it; dragging or swiping empty squares (or the
- * wheel/trackpad) translates this layer within its one-window pan range.
- */
-.board-world {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 200%;
-  height: 200%;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
 }
 
 .board-surface {
